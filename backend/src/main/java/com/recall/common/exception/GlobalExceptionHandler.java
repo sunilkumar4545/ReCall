@@ -1,5 +1,6 @@
 package com.recall.common.exception;
 
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.validation.FieldError;
@@ -18,6 +19,7 @@ import java.util.Map;
  * Production-ready exception handler following RFC-7807 (ProblemDetail).
  * Formats all application errors into a standardized, machine-readable JSON structure.
  */
+@Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
@@ -69,8 +71,9 @@ public class GlobalExceptionHandler {
      */
     @ExceptionHandler(Exception.class)
     public ProblemDetail handleGenericException(Exception ex) {
+        log.error("Unhandled exception caught in GlobalExceptionHandler: ", ex);
         ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(
-                HttpStatus.INTERNAL_SERVER_ERROR, "An internal server error occurred."
+                HttpStatus.INTERNAL_SERVER_ERROR, "An internal server error occurred: " + ex.getMessage()
         );
         problemDetail.setTitle("Internal Server Error");
         problemDetail.setType(URI.create("https://recall.dev/errors/internal-error"));
