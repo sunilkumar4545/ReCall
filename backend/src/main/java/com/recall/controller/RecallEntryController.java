@@ -12,6 +12,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -61,9 +62,11 @@ public class RecallEntryController {
     @PostMapping
     @Operation(summary = "Create entry", description = "Indexes a new memory log or lesson with code and media")
     public ResponseEntity<ApiResponse<RecallEntryResponse>> createEntry(
-            @Valid @RequestBody CreateEntryRequest request
+            @Valid @RequestBody CreateEntryRequest request,
+            Authentication authentication
     ) {
-        RecallEntryResponse created = entryService.createEntry(request);
+        String username = extractUsername(authentication);
+        RecallEntryResponse created = entryService.createEntry(request, username);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.success(created, "Memory log entry saved successfully"));
     }
@@ -72,16 +75,37 @@ public class RecallEntryController {
     @Operation(summary = "Update entry", description = "Updates an existing memory log entry")
     public ResponseEntity<ApiResponse<RecallEntryResponse>> updateEntry(
             @PathVariable Long id,
-            @Valid @RequestBody UpdateEntryRequest request
+            @Valid @RequestBody UpdateEntryRequest request,
+            Authentication authentication
     ) {
-        RecallEntryResponse updated = entryService.updateEntry(id, request);
+        String username = extractUsername(authentication);
+        boolean isAdmin = checkIsAdmin(authentication);
+        RecallEntryResponse updated = entryService.updateEntry(id, request, username, isAdmin);
         return ResponseEntity.ok(ApiResponse.success(updated, "Memory log entry updated successfully"));
     }
 
     @DeleteMapping("/{id}")
     @Operation(summary = "Delete entry", description = "Removes a memory log entry from the index")
-    public ResponseEntity<ApiResponse<Void>> deleteEntry(@PathVariable Long id) {
-        entryService.deleteEntry(id);
+    public ResponseEntity<ApiResponse<Void>> deleteEntry(
+            @PathVariable Long id,
+            Authentication authentication
+    ) {
+        String username = extractUsername(authentication);
+        boolean isAdmin = checkIsAdmin(authentication);
+        entryService.deleteEntry(id, username, isAdmin);
         return ResponseEntity.ok(ApiResponse.success(null, "Memory log entry deleted successfully"));
+    }
+
+    private String extractUsername(Authentication authentication) {
+        if (authentication != null && authentication.isAuthenticated() && !"anonymousUser".equals(authentication.getName())) {
+            return authentication.getName();
+        }
+        return "Recall4224";
+    }
+
+    private boolean checkIsAdmin(Authentication authentication) {
+        if (authentication == null) return true; // Default fallback for local testing if unauthenticated
+        return authentication.getAuthorities().stream()
+                .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
     }
 }

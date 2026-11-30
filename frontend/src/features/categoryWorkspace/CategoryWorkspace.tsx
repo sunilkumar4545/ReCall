@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
 import { 
   ArrowLeft, ArrowRight, Plus, Check, Video, FileText, Image as ImageIcon, 
-  Code, Trash2, Edit3, Eye, ExternalLink, Search
+  Code, Trash2, Edit3, Eye, ExternalLink, Search, Lock
 } from 'lucide-react';
 import { Category, TopicContent } from '@/types';
+import { authApi } from '@/services/authApi';
 import { DeleteConfirmModal } from '@/components/common/DeleteConfirmModal';
 import { ThemeToggle } from '@/components/common/ThemeToggle';
 import { CodeBox } from '@/components/common/CodeBox';
@@ -50,6 +51,15 @@ export const CategoryWorkspace: React.FC<CategoryWorkspaceProps> = ({
 
   // Active topic data
   const currentTopic = topics.find((t) => t.id === activeTopicId) || topics[0];
+
+  // Auth & Ownership verification
+  const currentUser = authApi.getStoredUser();
+  const isAdmin = currentUser?.role === 'ROLE_ADMIN';
+  const canModify = (t?: TopicContent | null) => {
+    if (!t || !currentUser) return false;
+    if (isAdmin) return true;
+    return Boolean(t.createdBy && t.createdBy.toLowerCase() === currentUser.username.toLowerCase());
+  };
 
   // Editable draft state
   const [draftTitle, setDraftTitle] = useState(currentTopic?.topicTitle || '');
@@ -172,24 +182,34 @@ export const CategoryWorkspace: React.FC<CategoryWorkspaceProps> = ({
             </span>
           )}
 
-          <button
-            onClick={() => setIsEditing(!isEditing)}
-            className={`tech-pill flex items-center gap-1.5 ${
-              isEditing ? 'bg-ink text-ground' : 'hover:bg-light'
-            }`}
-          >
-            {isEditing ? (
-              <>
-                <Eye className="w-3.5 h-3.5" />
-                <span>Preview Mode</span>
-              </>
-            ) : (
-              <>
-                <Edit3 className="w-3.5 h-3.5" />
-                <span>Edit / Write Mode</span>
-              </>
-            )}
-          </button>
+          {canModify(currentTopic) ? (
+            <button
+              onClick={() => setIsEditing(!isEditing)}
+              className={`tech-pill flex items-center gap-1.5 ${
+                isEditing ? 'bg-ink text-ground' : 'hover:bg-light'
+              }`}
+            >
+              {isEditing ? (
+                <>
+                  <Eye className="w-3.5 h-3.5" />
+                  <span>Preview Mode</span>
+                </>
+              ) : (
+                <>
+                  <Edit3 className="w-3.5 h-3.5" />
+                  <span>Edit / Write Mode</span>
+                </>
+              )}
+            </button>
+          ) : (
+            <span
+              className="tech-pill text-ink-quiet text-[11px] flex items-center gap-1"
+              title={currentTopic ? `Read only: Created by @${currentTopic.createdBy || 'Recall4224'}` : undefined}
+            >
+              <Lock className="w-3 h-3" />
+              <span>Read Only</span>
+            </span>
+          )}
 
           <button
             onClick={handleCreateNewTopic}
@@ -246,19 +266,21 @@ export const CategoryWorkspace: React.FC<CategoryWorkspaceProps> = ({
                       <span className="truncate">{topic.topicTitle}</span>
                     </div>
 
-                    {/* Delete button on topic */}
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setTopicToDelete(topic);
-                      }}
-                      className={`opacity-0 group-hover:opacity-100 p-1 hover:text-red-500 transition-opacity ${
-                        isSelected ? 'text-ground' : 'text-ink-quiet'
-                      }`}
-                      title="Delete topic"
-                    >
-                      <Trash2 className="w-3 h-3" />
-                    </button>
+                    {/* Delete button on topic (Admin or Author only) */}
+                    {canModify(topic) && (
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setTopicToDelete(topic);
+                        }}
+                        className={`opacity-0 group-hover:opacity-100 p-1 hover:text-red-500 transition-opacity ${
+                          isSelected ? 'text-ground' : 'text-ink-quiet'
+                        }`}
+                        title={`Delete topic (owned by @${topic.createdBy || 'Recall4224'})`}
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    )}
                   </div>
                 );
               })}
@@ -461,17 +483,32 @@ export const CategoryWorkspace: React.FC<CategoryWorkspaceProps> = ({
                     <span className="tech-pill-black text-[11px]">
                       / {category.slug}
                     </span>
+                    {currentTopic.createdBy && (
+                      <span className="border border-ink-hairline bg-light px-1.5 py-0.5 text-[10px] text-ink-quiet font-mono">
+                        by @{currentTopic.createdBy}
+                      </span>
+                    )}
                     <span className="text-ink-quiet">
                       Updated: {currentTopic.updatedAt || 'Recent'}
                     </span>
                   </div>
-                  <button
-                    onClick={() => setIsEditing(true)}
-                    className="tech-pill flex items-center gap-1.5 hover:bg-ink hover:text-ground text-[11px]"
-                  >
-                    <Edit3 className="w-3 h-3" />
-                    <span>Edit This Topic</span>
-                  </button>
+                  {canModify(currentTopic) ? (
+                    <button
+                      onClick={() => setIsEditing(true)}
+                      className="tech-pill flex items-center gap-1.5 hover:bg-ink hover:text-ground text-[11px]"
+                    >
+                      <Edit3 className="w-3 h-3" />
+                      <span>Edit This Topic</span>
+                    </button>
+                  ) : (
+                    <span
+                      className="text-ink-quiet text-[10px] flex items-center gap-1"
+                      title={`Read only topic created by @${currentTopic.createdBy || 'Recall4224'}`}
+                    >
+                      <Lock className="w-3 h-3" />
+                      <span>Author: @{currentTopic.createdBy || 'Recall4224'}</span>
+                    </span>
+                  )}
                 </div>
 
                 {/* Main Headline */}

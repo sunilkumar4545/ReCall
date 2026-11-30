@@ -30,6 +30,10 @@ public class RecallEntryEntity {
     @JoinColumn(name = "user_id")
     private UserEntity user;
 
+    @Column(name = "created_by", length = 100)
+    @Builder.Default
+    private String createdBy = "Recall4224";
+
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "category_id", nullable = false)
     private CategoryEntity category;

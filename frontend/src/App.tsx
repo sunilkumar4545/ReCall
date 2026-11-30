@@ -36,6 +36,7 @@ const mapApiEntryToRecallEntry = (item: ApiRecallEntry): RecallEntry => ({
   pdfName: item.pdfName,
   readTime: item.readTime || '3 min read',
   createdAt: item.createdAt ? item.createdAt.slice(0, 10) : '',
+  createdBy: item.createdBy || 'Recall4224',
   contentKey: item.contentKey,
   savingsPercentage: item.savingsPercentage,
 });
@@ -109,11 +110,12 @@ export const App: React.FC = () => {
       const apiCategories = await api.getCategories();
 
       const formattedCategories: Category[] = [
-        { id: 'all', name: 'all', slug: 'all' },
+        { id: 'all', name: 'all', slug: 'all', createdBy: 'Recall4224' },
         ...apiCategories.map((c) => ({
           id: c.id.toString(),
           name: c.name,
           slug: c.slug,
+          createdBy: c.createdBy || 'Recall4224',
         })),
       ];
       setCategories(formattedCategories);
@@ -219,6 +221,7 @@ export const App: React.FC = () => {
         id: created.id.toString(),
         name: created.name,
         slug: created.slug,
+        createdBy: created.createdBy || currentUser?.username || 'Recall4224',
       };
       setCategories((prev) => [...prev, newCat]);
       setActiveTab(created.slug);
@@ -580,7 +583,9 @@ export const App: React.FC = () => {
             {categories.map((cat) => {
               const isActive = activeTab === cat.slug;
               const count = categoryTopicCounts[cat.slug] || 0;
-              const canDelete = cat.slug !== 'all';
+              const isCatOwner = Boolean(currentUser && cat.createdBy && cat.createdBy.toLowerCase() === currentUser.username.toLowerCase());
+              const isAdmin = currentUser?.role === 'ROLE_ADMIN';
+              const canDelete = cat.slug !== 'all' && (isAdmin || isCatOwner);
 
               return (
                 <div
@@ -588,6 +593,7 @@ export const App: React.FC = () => {
                   className={`inline-flex items-center group ${
                     isActive ? 'tech-pill-black' : 'tech-pill'
                   }`}
+                  title={cat.createdBy ? `Category / ${cat.slug} · Created by @${cat.createdBy}` : undefined}
                 >
                   <button
                     onClick={() => setActiveTab(cat.slug)}
@@ -599,7 +605,7 @@ export const App: React.FC = () => {
                     )}
                   </button>
 
-                  {/* Cross button to delete custom category with confirmation */}
+                  {/* Cross button to delete custom category with confirmation (Admin or Creator only) */}
                   {canDelete && (
                     <button
                       onClick={(e) => {
@@ -607,7 +613,7 @@ export const App: React.FC = () => {
                         setCategoryToDelete(cat);
                       }}
                       className="ml-1.5 opacity-40 hover:opacity-100 hover:text-red-500 transition-opacity"
-                      title={`Delete category / ${cat.slug}`}
+                      title={`Delete category / ${cat.slug} (Created by @${cat.createdBy || 'Recall4224'})`}
                       aria-label={`Delete category ${cat.slug}`}
                     >
                       <X className="w-3 h-3" />
@@ -711,18 +717,31 @@ export const App: React.FC = () => {
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
               {filteredEntries.map((entry) => {
                 const topicCount = categoryTopicCounts[entry.categoryId] || 0;
+                const isEntryOwner = Boolean(currentUser && entry.createdBy && entry.createdBy.toLowerCase() === currentUser.username.toLowerCase());
+                const canDeleteEntry = Boolean(currentUser && (currentUser.role === 'ROLE_ADMIN' || isEntryOwner));
+
                 return (
                   <div
                     key={entry.id}
                     className="relative bg-ground border border-ink p-6 hover:shadow-brutalist transition-all duration-150 flex flex-col justify-between group"
                   >
-                    {/* Top Row: Tag, Topic Count, and Cross [X] Delete Button */}
+                    {/* Top Row: Tag, Author, Topic Count, and Cross [X] Delete Button */}
                     <div>
                       <div className="flex items-center justify-between font-mono text-[11px] mb-4 pb-2 border-b border-ink-hairline">
-                        <span className="flex items-center gap-1 font-semibold text-ink">
-                          <Hash className="w-3 h-3 text-ink" />
-                          {entry.categoryId}
-                        </span>
+                        <div className="flex items-center gap-1.5 font-semibold text-ink">
+                          <span className="flex items-center gap-1">
+                            <Hash className="w-3 h-3 text-ink" />
+                            {entry.categoryId}
+                          </span>
+                          {entry.createdBy && (
+                            <span
+                              className="border border-ink-hairline bg-light px-1 py-0.2 text-[9px] text-ink-quiet font-normal tracking-tight"
+                              title={`Author: @${entry.createdBy}`}
+                            >
+                              by @{entry.createdBy}
+                            </span>
+                          )}
+                        </div>
 
                         <div className="flex items-center gap-2">
                           {entry.savingsPercentage != null && (
@@ -737,18 +756,20 @@ export const App: React.FC = () => {
                             {topicCount > 0 ? `${topicCount} topics` : entry.readTime}
                           </span>
 
-                          {/* Subtle Cross (X) Delete Button with Confirmation Trigger */}
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setEntryToDelete(entry);
-                            }}
-                            className="w-5 h-5 border border-transparent hover:border-ink hover:bg-red-50 hover:text-red-600 flex items-center justify-center text-ink-quiet transition-all"
-                            title="Delete this block"
-                            aria-label="Delete block"
-                          >
-                            <X className="w-3.5 h-3.5" />
-                          </button>
+                          {/* Subtle Cross (X) Delete Button with Confirmation Trigger (Admin or Creator only) */}
+                          {canDeleteEntry && (
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setEntryToDelete(entry);
+                              }}
+                              className="w-5 h-5 border border-transparent hover:border-ink hover:bg-red-50 hover:text-red-600 flex items-center justify-center text-ink-quiet transition-all"
+                              title={`Delete this block (created by @${entry.createdBy || 'Recall4224'})`}
+                              aria-label="Delete block"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          )}
                         </div>
                       </div>
 

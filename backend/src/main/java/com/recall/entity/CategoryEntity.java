@@ -32,6 +32,10 @@ public class CategoryEntity {
     @Column(nullable = false, unique = true, length = 100)
     private String slug;
 
+    @Column(name = "created_by", length = 100)
+    @Builder.Default
+    private String createdBy = "Recall4224";
+
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)
     private Instant createdAt;

@@ -30,6 +30,7 @@ public class RecallEntryResponse {
     private String pdfUrl;
     private String pdfName;
     private String readTime;
+    private String createdBy;
     
     // Claim-Check Reference Telemetry
     private String contentKey;

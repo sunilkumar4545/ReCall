@@ -21,9 +21,9 @@ public interface RecallEntryService {
 
     List<RecallEntryResponse> searchEntries(String query);
 
-    RecallEntryResponse createEntry(CreateEntryRequest request);
+    RecallEntryResponse createEntry(CreateEntryRequest request, String username);
 
-    RecallEntryResponse updateEntry(Long id, UpdateEntryRequest request);
+    RecallEntryResponse updateEntry(Long id, UpdateEntryRequest request, String username, boolean isAdmin);
 
-    void deleteEntry(Long id);
+    void deleteEntry(Long id, String username, boolean isAdmin);
 }

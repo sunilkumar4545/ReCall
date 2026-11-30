@@ -6,6 +6,7 @@ export interface Category {
   id: string;
   name: string;
   slug: string;
+  createdBy?: string;
 }
 
 export interface TopicContent {
@@ -23,6 +24,7 @@ export interface TopicContent {
   pdfName?: string;
   updatedAt?: string;
   readTime?: string;
+  createdBy?: string;
 }
 
 export interface RecallEntry {
@@ -41,6 +43,7 @@ export interface RecallEntry {
   readTime: string;
   source?: string;
   createdAt?: string;
+  createdBy?: string;
   contentKey?: string;
   savingsPercentage?: number;
 }
@@ -106,5 +109,26 @@ export interface JobStats {
   estimatedSizeKb: number;
   newestPostedAt?: string;
 }
+
+export interface UserContributionStats {
+  userId: number;
+  username: string;
+  name: string;
+  role: string;
+  status: string;
+  entriesCount: number;
+  categoriesCount: number;
+  lastLoginAt?: string;
+  createdAt: string;
+}
+
+export interface AdminOverviewStats {
+  totalUsers: number;
+  totalEntries: number;
+  totalCategories: number;
+  totalActivityLogs: number;
+  userContributions: UserContributionStats[];
+}
+
 
 

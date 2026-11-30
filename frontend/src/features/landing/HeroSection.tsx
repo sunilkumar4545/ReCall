@@ -167,11 +167,11 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                 {currentUser.role === 'ROLE_ADMIN' && onOpenAdminUsers && (
                   <button
                     onClick={onOpenAdminUsers}
-                    className="tech-pill flex items-center gap-1 text-[10px] hover:bg-light"
-                    title="Manage Access Accounts & Track Audit Logs"
+                    className="tech-pill-black flex items-center gap-1 text-[10px] font-bold border border-ink hover:bg-neutral-800 transition-colors"
+                    title="Open Dedicated Admin Control Panel, User Stats & Operations Stream"
                   >
-                    <Shield className="w-2.5 h-2.5" />
-                    <span>/ admin</span>
+                    <Shield className="w-2.5 h-2.5 text-ground" />
+                    <span>/ admin-panel</span>
                   </button>
                 )}
 

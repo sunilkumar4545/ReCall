@@ -4,9 +4,13 @@ import com.recall.common.exception.BadRequestException;
 import com.recall.common.exception.ResourceNotFoundException;
 import com.recall.dto.request.CreateUserRequest;
 import com.recall.dto.response.ActivityLogResponse;
+import com.recall.dto.response.AdminOverviewStatsResponse;
+import com.recall.dto.response.UserContributionStats;
 import com.recall.dto.response.UserResponse;
 import com.recall.entity.UserActivityLogEntity;
 import com.recall.entity.UserEntity;
+import com.recall.repository.CategoryRepository;
+import com.recall.repository.RecallEntryRepository;
 import com.recall.repository.UserActivityLogRepository;
 import com.recall.repository.UserRepository;
 import com.recall.service.AdminService;
@@ -27,6 +31,8 @@ public class AdminServiceImpl implements AdminService {
 
     private final UserRepository userRepository;
     private final UserActivityLogRepository activityLogRepository;
+    private final CategoryRepository categoryRepository;
+    private final RecallEntryRepository entryRepository;
     private final PasswordEncoder passwordEncoder;
     private final AuthService authService;
 
@@ -117,9 +123,56 @@ public class AdminServiceImpl implements AdminService {
     @Override
     @Transactional(readOnly = true)
     public List<ActivityLogResponse> getActivityLogs() {
-        return activityLogRepository.findTop50ByOrderByCreatedAtDesc().stream()
+        return getActivityLogs(null);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ActivityLogResponse> getActivityLogs(String username) {
+        List<UserActivityLogEntity> logs;
+        if (username != null && !username.isBlank()) {
+            logs = activityLogRepository.findTop50ByUsernameOrderByCreatedAtDesc(username.trim());
+        } else {
+            logs = activityLogRepository.findTop50ByOrderByCreatedAtDesc();
+        }
+        return logs.stream()
                 .map(this::mapToActivityLogResponse)
                 .collect(Collectors.toList());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public AdminOverviewStatsResponse getOverviewStats() {
+        long totalUsers = userRepository.count();
+        long totalEntries = entryRepository.count();
+        long totalCategories = categoryRepository.count();
+        long totalActivityLogs = activityLogRepository.count();
+
+        List<UserContributionStats> contributions = userRepository.findAll().stream()
+                .map(u -> {
+                    long userEntries = entryRepository.countByCreatedBy(u.getUsername());
+                    long userCategories = categoryRepository.countByCreatedBy(u.getUsername());
+                    return UserContributionStats.builder()
+                            .userId(u.getId())
+                            .username(u.getUsername())
+                            .name(u.getName())
+                            .role(u.getRole())
+                            .status(u.getStatus())
+                            .entriesCount(userEntries)
+                            .categoriesCount(userCategories)
+                            .lastLoginAt(u.getLastLoginAt())
+                            .createdAt(u.getCreatedAt())
+                            .build();
+                })
+                .collect(Collectors.toList());
+
+        return AdminOverviewStatsResponse.builder()
+                .totalUsers(totalUsers)
+                .totalEntries(totalEntries)
+                .totalCategories(totalCategories)
+                .totalActivityLogs(totalActivityLogs)
+                .userContributions(contributions)
+                .build();
     }
 
     private UserResponse mapToUserResponse(UserEntity user) {

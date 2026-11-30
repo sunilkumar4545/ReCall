@@ -61,6 +61,7 @@ export interface ApiCategory {
   name: string;
   slug: string;
   topicCount: number;
+  createdBy?: string;
   createdAt: string;
 }
 
@@ -79,6 +80,7 @@ export interface ApiRecallEntry {
   pdfUrl?: string;
   pdfName?: string;
   readTime: string;
+  createdBy?: string;
   contentKey?: string;
   savingsPercentage?: number;
   createdAt: string;

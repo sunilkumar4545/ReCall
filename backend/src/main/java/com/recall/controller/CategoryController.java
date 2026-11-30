@@ -11,6 +11,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -46,24 +47,49 @@ public class CategoryController {
     @PostMapping
     @Operation(summary = "Create new category", description = "Indexes a new developer topic/field")
     public ResponseEntity<ApiResponse<CategoryResponse>> createCategory(
-            @Valid @RequestBody CreateCategoryRequest request
+            @Valid @RequestBody CreateCategoryRequest request,
+            Authentication authentication
     ) {
-        CategoryResponse created = categoryService.createCategory(request);
+        String username = extractUsername(authentication);
+        CategoryResponse created = categoryService.createCategory(request, username);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.success(created, "Category indexed successfully"));
     }
 
     @DeleteMapping("/{id}")
     @Operation(summary = "Delete category by ID", description = "Removes a category index and its cascade entries")
-    public ResponseEntity<ApiResponse<Void>> deleteCategory(@PathVariable Long id) {
-        categoryService.deleteCategory(id);
+    public ResponseEntity<ApiResponse<Void>> deleteCategory(
+            @PathVariable Long id,
+            Authentication authentication
+    ) {
+        String username = extractUsername(authentication);
+        boolean isAdmin = checkIsAdmin(authentication);
+        categoryService.deleteCategory(id, username, isAdmin);
         return ResponseEntity.ok(ApiResponse.success(null, "Category removed successfully"));
     }
 
     @DeleteMapping("/slug/{slug}")
     @Operation(summary = "Delete category by slug", description = "Removes a category index by slug")
-    public ResponseEntity<ApiResponse<Void>> deleteCategoryBySlug(@PathVariable String slug) {
-        categoryService.deleteCategoryBySlug(slug);
+    public ResponseEntity<ApiResponse<Void>> deleteCategoryBySlug(
+            @PathVariable String slug,
+            Authentication authentication
+    ) {
+        String username = extractUsername(authentication);
+        boolean isAdmin = checkIsAdmin(authentication);
+        categoryService.deleteCategoryBySlug(slug, username, isAdmin);
         return ResponseEntity.ok(ApiResponse.success(null, "Category removed successfully"));
+    }
+
+    private String extractUsername(Authentication authentication) {
+        if (authentication != null && authentication.isAuthenticated() && !"anonymousUser".equals(authentication.getName())) {
+            return authentication.getName();
+        }
+        return "Recall4224";
+    }
+
+    private boolean checkIsAdmin(Authentication authentication) {
+        if (authentication == null) return true; // Default fallback for local testing if unauthenticated
+        return authentication.getAuthorities().stream()
+                .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
     }
 }

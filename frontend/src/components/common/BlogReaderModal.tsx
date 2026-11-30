@@ -1,6 +1,7 @@
 import React from 'react';
 import { X, Video, FileText, Trash2, ArrowUpRight } from 'lucide-react';
 import { RecallEntry } from '@/types';
+import { authApi } from '@/services/authApi';
 import { CodeBox } from './CodeBox';
 
 interface BlogReaderModalProps {
@@ -17,7 +18,7 @@ interface BlogReaderModalProps {
  * - Formatted code box with one-click Copy button
  * - Embedded responsive YouTube player
  * - Image & PDF viewer links
- * - Cross [ × ] and Delete action triggers confirmation modal
+ * - Author attribution & conditional delete permission
  */
 export const BlogReaderModal: React.FC<BlogReaderModalProps> = ({
   entry,
@@ -25,6 +26,10 @@ export const BlogReaderModal: React.FC<BlogReaderModalProps> = ({
   onDeleteRequest,
 }) => {
   if (!entry) return null;
+
+  const currentUser = authApi.getStoredUser();
+  const isOwner = Boolean(currentUser && entry.createdBy && entry.createdBy.toLowerCase() === currentUser.username.toLowerCase());
+  const canDelete = Boolean(currentUser && (currentUser.role === 'ROLE_ADMIN' || isOwner));
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-in fade-in duration-150 overflow-y-auto">
@@ -35,6 +40,11 @@ export const BlogReaderModal: React.FC<BlogReaderModalProps> = ({
             <span className="tech-pill-black text-[11px]">
               / {entry.categoryId}
             </span>
+            {entry.createdBy && (
+              <span className="border border-ink-hairline bg-light px-1.5 py-0.5 text-[10px] text-ink-quiet font-mono">
+                by @{entry.createdBy}
+              </span>
+            )}
             <span className="text-ink-quiet">{entry.readTime}</span>
             {entry.savingsPercentage && (
               <span
@@ -47,14 +57,16 @@ export const BlogReaderModal: React.FC<BlogReaderModalProps> = ({
           </div>
 
           <div className="flex items-center gap-2">
-            <button
-              onClick={() => onDeleteRequest(entry)}
-              className="tech-pill hover:bg-red-50 hover:border-red-600 hover:text-red-600 text-[11px] text-ink-quiet flex items-center gap-1"
-              title="Delete this block"
-            >
-              <Trash2 className="w-3 h-3" />
-              <span>Delete</span>
-            </button>
+            {canDelete && (
+              <button
+                onClick={() => onDeleteRequest(entry)}
+                className="tech-pill hover:bg-red-50 hover:border-red-600 hover:text-red-600 text-[11px] text-ink-quiet flex items-center gap-1"
+                title={`Delete this block (owned by @${entry.createdBy || 'Recall4224'})`}
+              >
+                <Trash2 className="w-3 h-3" />
+                <span>Delete</span>
+              </button>
+            )}
             <button
               onClick={onClose}
               className="w-7 h-7 border border-ink flex items-center justify-center hover:bg-ink hover:text-ground transition-colors"

@@ -16,9 +16,9 @@ public interface CategoryService {
 
     CategoryResponse getCategoryBySlug(String slug);
 
-    CategoryResponse createCategory(CreateCategoryRequest request);
+    CategoryResponse createCategory(CreateCategoryRequest request, String username);
 
-    void deleteCategory(Long id);
+    void deleteCategory(Long id, String username, boolean isAdmin);
 
-    void deleteCategoryBySlug(String slug);
+    void deleteCategoryBySlug(String slug, String username, boolean isAdmin);
 }

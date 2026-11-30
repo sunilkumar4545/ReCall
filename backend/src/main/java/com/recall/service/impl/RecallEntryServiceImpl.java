@@ -1,5 +1,6 @@
 package com.recall.service.impl;
 
+import com.recall.common.exception.BadRequestException;
 import com.recall.common.exception.ResourceNotFoundException;
 import com.recall.dto.request.CreateEntryRequest;
 import com.recall.dto.request.UpdateEntryRequest;
@@ -8,6 +9,7 @@ import com.recall.entity.CategoryEntity;
 import com.recall.entity.RecallEntryEntity;
 import com.recall.repository.CategoryRepository;
 import com.recall.repository.RecallEntryRepository;
+import com.recall.service.AuthService;
 import com.recall.service.RecallEntryService;
 import com.recall.storage.ClaimCheckStorageManager;
 import lombok.RequiredArgsConstructor;
@@ -23,8 +25,8 @@ import java.util.stream.Collectors;
 /**
  * RecallEntryServiceImpl
  * 
- * Implements business logic for developer memory logs and topic lessons.
- * Employs clean, non-spammy request-level logging.
+ * Implements business logic for developer memory logs and topic lessons
+ * with fine-grained author ownership verification and telemetry logging.
  */
 @Slf4j
 @Service
@@ -34,6 +36,7 @@ public class RecallEntryServiceImpl implements RecallEntryService {
     private final RecallEntryRepository entryRepository;
     private final CategoryRepository categoryRepository;
     private final ClaimCheckStorageManager claimCheckManager;
+    private final AuthService authService;
 
     private static final Pattern YOUTUBE_PATTERN = Pattern.compile(
             "^(?:https?:\\/\\/)?(?:www\\.)?(?:youtube\\.com\\/(?:watch\\?v=|shorts\\/)|youtu\\.be\\/)([a-zA-Z0-9_-]{11})(?:[&?].*)?$"
@@ -93,8 +96,9 @@ public class RecallEntryServiceImpl implements RecallEntryService {
 
     @Override
     @Transactional
-    public RecallEntryResponse createEntry(CreateEntryRequest request) {
-        log.info("Creating memory log entry: title='{}', category='{}'", request.getTitle(), request.getCategorySlug());
+    public RecallEntryResponse createEntry(CreateEntryRequest request, String username) {
+        String author = (username != null && !username.isBlank()) ? username.trim() : "Recall4224";
+        log.info("Creating memory log entry: title='{}', category='{}', author='{}'", request.getTitle(), request.getCategorySlug(), author);
 
         CategoryEntity category = categoryRepository.findBySlug(request.getCategorySlug())
                 .orElseGet(() -> {
@@ -116,13 +120,14 @@ public class RecallEntryServiceImpl implements RecallEntryService {
                 return categoryRepository.save(CategoryEntity.builder()
                         .name(displayName)
                         .slug(finalSlug)
+                        .createdBy(author)
                         .build());
             });
         }
 
         String embedUrl = convertToYouTubeEmbed(request.getYoutubeUrl());
 
-        // Neon DB stores ONLY metadata (no large raw explanation or code blobs)
+        // Neon DB stores metadata and ownership
         RecallEntryEntity entity = RecallEntryEntity.builder()
                 .category(category)
                 .title(request.getTitle().trim())
@@ -133,6 +138,7 @@ public class RecallEntryServiceImpl implements RecallEntryService {
                 .youtubeEmbedUrl(embedUrl)
                 .pdfUrl(request.getPdfUrl() != null ? request.getPdfUrl().trim() : null)
                 .pdfName(request.getPdfName() != null ? request.getPdfName().trim() : null)
+                .createdBy(author)
                 .build();
 
         RecallEntryEntity saved = entryRepository.save(entity);
@@ -166,8 +172,13 @@ public class RecallEntryServiceImpl implements RecallEntryService {
             throw e;
         }
 
+        try {
+            authService.logActivity(author, "CREATE_NOTE", "Created note: " + saved.getTitle(), null);
+        } catch (Exception e) {
+            log.warn("Failed to record activity log for note creation: {}", e.getMessage());
+        }
+
         RecallEntryResponse response = mapToResponse(saved);
-        // Explicitly attach the fresh content to immediate response
         response.setExplanation(rawExplanation);
         response.setCodeSnippet(rawCodeSnippet);
         return response;
@@ -175,11 +186,16 @@ public class RecallEntryServiceImpl implements RecallEntryService {
 
     @Override
     @Transactional
-    public RecallEntryResponse updateEntry(Long id, UpdateEntryRequest request) {
-        log.info("Updating memory log entry ID={}", id);
+    public RecallEntryResponse updateEntry(Long id, UpdateEntryRequest request, String username, boolean isAdmin) {
+        log.info("Updating memory log entry ID={}, requestedBy={}, isAdmin={}", id, username, isAdmin);
 
         RecallEntryEntity entity = entryRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Entry not found with id: " + id));
+
+        // Ownership verification: Admin can edit any note; regular user can only edit their own
+        if (!isAdmin && (entity.getCreatedBy() == null || !entity.getCreatedBy().equalsIgnoreCase(username))) {
+            throw new BadRequestException("Access denied: You can only edit notes you created.");
+        }
 
         if (request.getTitle() != null && !request.getTitle().isBlank()) {
             entity.setTitle(request.getTitle().trim());
@@ -211,8 +227,10 @@ public class RecallEntryServiceImpl implements RecallEntryService {
 
         if (entity.getContentKey() != null) {
             ClaimCheckStorageManager.MemoryBlobPayload existingPayload = claimCheckManager.fetchContent(entity.getContentKey());
-            newExplanation = existingPayload.getExplanation();
-            newCodeSnippet = existingPayload.getCodeSnippet();
+            if (existingPayload != null) {
+                newExplanation = existingPayload.getExplanation();
+                newCodeSnippet = existingPayload.getCodeSnippet();
+            }
         }
 
         if (request.getExplanation() != null) {
@@ -241,16 +259,24 @@ public class RecallEntryServiceImpl implements RecallEntryService {
                 entity.setContentSizeBytes(claimResult.getRawSizeBytes());
                 entity.setCompressedSizeBytes(claimResult.getCompressedSizeBytes());
                 entity.setCompressionType("GZIP");
-                // Clear uncompressed text from Neon PostgreSQL row
                 entity.setExplanation(null);
                 entity.setCodeSnippet(null);
 
-                // 1. Commit update to Neon DB first
                 RecallEntryEntity updated = entryRepository.save(entity);
 
-                // 2. Delete old key ONLY AFTER Neon update succeeds!
                 if (oldKey != null && !oldKey.equals(uploadedNewKey)) {
                     claimCheckManager.deleteContent(oldKey);
+                }
+
+                try {
+                    authService.logActivity(
+                            username != null ? username : "Recall4224",
+                            "UPDATE_NOTE",
+                            "Updated note: " + updated.getTitle(),
+                            null
+                    );
+                } catch (Exception logEx) {
+                    log.warn("Failed to log activity for update: {}", logEx.getMessage());
                 }
 
                 RecallEntryResponse response = mapToResponse(updated);
@@ -271,6 +297,18 @@ public class RecallEntryServiceImpl implements RecallEntryService {
         }
 
         RecallEntryEntity updated = entryRepository.save(entity);
+
+        try {
+            authService.logActivity(
+                    username != null ? username : "Recall4224",
+                    "UPDATE_NOTE",
+                    "Updated note: " + updated.getTitle(),
+                    null
+            );
+        } catch (Exception logEx) {
+            log.warn("Failed to log activity for update: {}", logEx.getMessage());
+        }
+
         RecallEntryResponse response = mapToResponse(updated);
         response.setExplanation(newExplanation);
         response.setCodeSnippet(newCodeSnippet);
@@ -279,12 +317,17 @@ public class RecallEntryServiceImpl implements RecallEntryService {
 
     @Override
     @Transactional
-    public void deleteEntry(Long id) {
-        log.info("Deleting memory log entry ID={}", id);
+    public void deleteEntry(Long id, String username, boolean isAdmin) {
+        log.info("Deleting memory log entry ID={}, requestedBy={}, isAdmin={}", id, username, isAdmin);
         RecallEntryEntity entity = entryRepository.findById(id).orElse(null);
         if (entity == null) {
             log.warn("Memory log entry ID={} already deleted or does not exist. No-op.", id);
             return;
+        }
+
+        // Ownership verification: Admin can delete any note; regular user can only delete their own
+        if (!isAdmin && (entity.getCreatedBy() == null || !entity.getCreatedBy().equalsIgnoreCase(username))) {
+            throw new BadRequestException("Access denied: You can only delete notes you created.");
         }
 
         // Claim-Check: Delete compressed object from Backblaze B2 / Object Storage
@@ -299,6 +342,18 @@ public class RecallEntryServiceImpl implements RecallEntryService {
         }
 
         entryRepository.delete(entity);
+
+        try {
+            authService.logActivity(
+                    username != null ? username : "Recall4224",
+                    "DELETE_NOTE",
+                    "Deleted note '" + entity.getTitle() + "' (ID: " + id + ")",
+                    null
+            );
+        } catch (Exception e) {
+            log.warn("Failed to record activity log for note deletion: {}", e.getMessage());
+        }
+
         log.info("Successfully deleted memory log entry ID={}", id);
     }
 
@@ -356,6 +411,7 @@ public class RecallEntryServiceImpl implements RecallEntryService {
                 .pdfUrl(entity.getPdfUrl())
                 .pdfName(entity.getPdfName())
                 .readTime(readTime)
+                .createdBy(entity.getCreatedBy() != null ? entity.getCreatedBy() : "Recall4224")
                 .contentKey(entity.getContentKey())
                 .contentSizeBytes(entity.getContentSizeBytes())
                 .compressedSizeBytes(entity.getCompressedSizeBytes())

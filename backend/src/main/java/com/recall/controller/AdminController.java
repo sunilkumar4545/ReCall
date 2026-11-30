@@ -59,10 +59,18 @@ public class AdminController {
         return ResponseEntity.ok(ApiResponse.success(null, "User deleted successfully"));
     }
 
+    @GetMapping("/overview-stats")
+    @Operation(summary = "Get admin system overview stats", description = "Admin only. Returns high-level metrics and per-user contribution stats.")
+    public ResponseEntity<ApiResponse<com.recall.dto.response.AdminOverviewStatsResponse>> getOverviewStats() {
+        com.recall.dto.response.AdminOverviewStatsResponse stats = adminService.getOverviewStats();
+        return ResponseEntity.ok(ApiResponse.success(stats, "Overview stats retrieved successfully"));
+    }
+
     @GetMapping("/activity-logs")
-    @Operation(summary = "Get user activity audit trail", description = "Admin only. Returns recent user actions.")
-    public ResponseEntity<ApiResponse<List<ActivityLogResponse>>> getActivityLogs() {
-        List<ActivityLogResponse> logs = adminService.getActivityLogs();
+    @Operation(summary = "Get user activity audit trail", description = "Admin only. Returns recent user actions, optionally filtered by username.")
+    public ResponseEntity<ApiResponse<List<ActivityLogResponse>>> getActivityLogs(
+            @RequestParam(required = false) String username) {
+        List<ActivityLogResponse> logs = adminService.getActivityLogs(username);
         return ResponseEntity.ok(ApiResponse.success(logs, "Activity logs retrieved"));
     }
 

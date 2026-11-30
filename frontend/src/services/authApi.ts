@@ -25,6 +25,26 @@ export interface AuthResponse {
   role: string;
 }
 
+export interface UserContributionStats {
+  userId: number;
+  username: string;
+  name: string;
+  role: string;
+  status: string;
+  entriesCount: number;
+  categoriesCount: number;
+  lastLoginAt?: string;
+  createdAt: string;
+}
+
+export interface AdminOverviewStats {
+  totalUsers: number;
+  totalEntries: number;
+  totalCategories: number;
+  totalActivityLogs: number;
+  userContributions: UserContributionStats[];
+}
+
 export interface ActivityLog {
   id: number;
   userId?: number;
@@ -128,8 +148,14 @@ export const authApi = {
     await apiClient.delete(`/admin/users/${id}`);
   },
 
-  async getActivityLogs(): Promise<ActivityLog[]> {
-    const res = await apiClient.get<ApiResponse<ActivityLog[]>>('/admin/activity-logs');
+  async getOverviewStats(): Promise<AdminOverviewStats> {
+    const res = await apiClient.get<ApiResponse<AdminOverviewStats>>('/admin/overview-stats');
+    return res.data.data;
+  },
+
+  async getActivityLogs(username?: string): Promise<ActivityLog[]> {
+    const params = username && username.trim() !== '' ? { username: username.trim() } : {};
+    const res = await apiClient.get<ApiResponse<ActivityLog[]>>('/admin/activity-logs', { params });
     return res.data.data;
   },
 };

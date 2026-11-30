@@ -17,6 +17,10 @@ public interface RecallEntryRepository extends JpaRepository<RecallEntryEntity, 
 
     long countByCategory_Slug(String slug);
 
+    long countByCreatedBy(String createdBy);
+
+    List<RecallEntryEntity> findByCreatedByOrderByCreatedAtDesc(String createdBy);
+
     @Query("SELECT e FROM RecallEntryEntity e WHERE " +
            "LOWER(e.title) LIKE LOWER(CONCAT('%', :query, '%')) OR " +
            "LOWER(e.summary) LIKE LOWER(CONCAT('%', :query, '%')) OR " +
