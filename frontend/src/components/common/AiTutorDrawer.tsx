@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { X, Send, Bot, BookOpen, RefreshCw, Terminal, Check, Copy, Cpu } from 'lucide-react';
+import { X, Send, BookOpen, RefreshCw, Terminal, Check, Copy, Cpu } from 'lucide-react';
+import { Mascot } from 'page-mascot';
 import { api, API_BASE_URL } from '@/services/api';
 import { AiChatMessage, AiTokenStats } from '@/types';
 
@@ -176,16 +177,29 @@ export const AiTutorDrawer: React.FC<AiTutorDrawerProps> = ({
       >
         
         {/* Header Bar */}
-        <div className="p-4 border-b border-ink flex items-center justify-between bg-ground">
-          <div className="flex items-center gap-2">
-            <span className="tech-pill-black text-[10px] px-2 py-0.5 flex items-center gap-1">
-              <Bot className="w-3 h-3" />
-              <span>RECALL AI TUTOR</span>
-            </span>
-            <span className="flex items-center gap-1 font-mono text-[10px] text-green-600 font-semibold">
-              <span className="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse" />
-              <span>LIVE RAG</span>
-            </span>
+        <div className="p-3 sm:p-4 border-b-2 border-ink flex items-center justify-between bg-ground">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 border border-ink bg-light flex items-center justify-center overflow-hidden shrink-0 shadow-brutalist-xs">
+              <Mascot
+                directions="/mascots/toaster-directions.webp"
+                reactions="/mascots/toaster-reactions.webp"
+                size={34}
+                label="AI Tutor Toaster Mascot"
+              />
+            </div>
+            <div>
+              <div className="flex items-center gap-1.5 font-mono">
+                <span className="font-bold text-xs uppercase text-ink tracking-wider">
+                  RECALL AI TUTOR
+                </span>
+                <span className="text-[9px] px-1 border border-green-600 bg-green-500/10 text-green-700 dark:text-green-400 font-bold">
+                  LIVE RAG
+                </span>
+              </div>
+              <span className="text-[10px] text-ink-quiet font-mono block">
+                Dual-Engine Interview & Code Mentor
+              </span>
+            </div>
           </div>
 
           <div className="flex items-center gap-2">

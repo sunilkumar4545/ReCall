@@ -20,8 +20,9 @@ import { LoginModal } from './components/auth/LoginModal';
 import { AdminUsersDrawer } from './components/admin/AdminUsersDrawer';
 import { CreatorModal } from './components/common/CreatorModal';
 import { PageMascot } from './components/common/PageMascot';
+import { AiTutorMascotTrigger } from './components/common/AiTutorMascotTrigger';
 import { KovalFooter } from './features/landing/KovalFooter';
-import { Search, Plus, ArrowUpRight, Hash, X, BookOpen, HardDrive, Bot, FolderGit2, RefreshCw, Lock, Key } from 'lucide-react';
+import { Search, Plus, ArrowUpRight, Hash, X, BookOpen, HardDrive, FolderGit2, RefreshCw, Lock, Key } from 'lucide-react';
 
 // Mapper from backend API entry to frontend RecallEntry
 const mapApiEntryToRecallEntry = (item: ApiRecallEntry): RecallEntry => ({
@@ -927,19 +928,13 @@ export const App: React.FC = () => {
           onOpenCreatorModal={() => setIsCreatorModalOpen(true)}
         />
 
-        {/* Floating AI Tutor Quick Trigger Button */}
-        <button
+        {/* Floating AI Tutor Quick Trigger Button with Live Toaster Mascot */}
+        <AiTutorMascotTrigger
           onClick={() => {
             if (!currentUser) setIsLoginModalOpen(true);
             else setIsAiDrawerOpen(true);
           }}
-          className="fixed bottom-6 right-6 z-40 bg-ink text-ground hover:bg-neutral-800 border-2 border-ink shadow-brutalist px-3.5 py-2 font-mono text-xs font-bold flex items-center gap-2 transition-all hover:-translate-y-0.5"
-          title="Open AI Tutor (Ctrl+J)"
-        >
-          <Bot className="w-4 h-4 text-ground" />
-          <span>AI TUTOR</span>
-          <span className="text-[10px] opacity-70 border border-ground/40 px-1 py-0.2">Ctrl+J</span>
-        </button>
+        />
       </main>
     </SmoothScrollWrapper>
   );
