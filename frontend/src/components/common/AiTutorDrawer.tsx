@@ -3,6 +3,7 @@ import { X, Send, BookOpen, RefreshCw, Terminal, Check, Copy, Cpu } from 'lucide
 import { Mascot } from 'page-mascot';
 import { api, API_BASE_URL } from '@/services/api';
 import { AiChatMessage, AiTokenStats } from '@/types';
+import { toast } from './Toast';
 
 interface AiTutorDrawerProps {
   isOpen: boolean;
@@ -152,6 +153,7 @@ export const AiTutorDrawer: React.FC<AiTutorDrawerProps> = ({
   const copyToClipboard = (text: string, id: string) => {
     navigator.clipboard.writeText(text);
     setCopiedId(id);
+    toast.success('Explanation Copied', 'AI response copied to clipboard.');
     setTimeout(() => setCopiedId(null), 2000);
   };
 

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { X, RefreshCw, Database, Cloud, ShieldCheck, Trash2, Download } from 'lucide-react';
 import { api, StorageStats, API_BASE_URL } from '../../services/api';
+import { toast } from './Toast';
 
 interface StorageQuotaModalProps {
   isOpen: boolean;
@@ -12,15 +13,21 @@ export const StorageQuotaModal: React.FC<StorageQuotaModalProps> = ({ isOpen, on
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchStats = async () => {
+  const fetchStats = async (manual = false) => {
     try {
       setLoading(true);
       setError(null);
       const data = await api.getStorageStats();
       setStats(data);
+      if (manual) {
+        toast.info('Telemetry Synchronized', 'Live Neon & Backblaze storage metrics updated.');
+      }
     } catch (err: any) {
       console.error('Failed to load storage telemetry:', err);
       setError('Could not fetch storage metrics from backend.');
+      if (manual) {
+        toast.error('Sync Failed', 'Could not fetch storage metrics.');
+      }
     } finally {
       setLoading(false);
     }
@@ -51,7 +58,7 @@ export const StorageQuotaModal: React.FC<StorageQuotaModalProps> = ({ isOpen, on
 
           <div className="flex items-center gap-2">
             <button
-              onClick={fetchStats}
+              onClick={() => fetchStats(true)}
               disabled={loading}
               className="tech-pill text-[11px] flex items-center gap-1.5 hover:bg-ink hover:text-ground transition-all"
               title="Refresh live storage metrics"

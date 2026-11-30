@@ -12,6 +12,7 @@ import 'prismjs/components/prism-json';
 import 'prismjs/components/prism-yaml';
 
 import { Copy, Check, Code } from 'lucide-react';
+import { toast } from './Toast';
 
 interface CodeBoxProps {
   code: string;
@@ -92,6 +93,7 @@ export const CodeBox: React.FC<CodeBoxProps> = ({
     if (code) {
       navigator.clipboard.writeText(code);
       setCopied(true);
+      toast.success('Code Copied', `${(language || 'code').toUpperCase()} snippet copied to clipboard.`);
       setTimeout(() => setCopied(false), 2000);
     }
   };

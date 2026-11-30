@@ -19,6 +19,7 @@ import {
 import { api } from '@/services/api';
 import { JobNotification, JobStats } from '@/types';
 import { JobDetailModal } from '@/components/common/JobDetailModal';
+import { toast } from '@/components/common/Toast';
 
 const FILTER_TAGS = [
   'All',
@@ -90,8 +91,10 @@ export const JobRadarWorkspace: React.FC<JobRadarWorkspaceProps> = ({ onBack }) 
       const next = !streamEnabled;
       const res = await api.setJobStreamStatus(next);
       setStreamEnabled(res.enabled);
-    } catch (err) {
+      toast.info(res.enabled ? 'Live Stream Active' : 'Stream Paused', res.enabled ? 'Job radar streaming enabled.' : 'Stream paused to conserve bandwidth.');
+    } catch (err: any) {
       console.error('Failed to toggle stream status:', err);
+      toast.error('Stream Toggle Failed', err?.message || 'Could not update stream state.');
     } finally {
       setToggling(false);
     }
@@ -126,6 +129,7 @@ export const JobRadarWorkspace: React.FC<JobRadarWorkspaceProps> = ({ onBack }) 
     e.stopPropagation();
     navigator.clipboard.writeText(cleanApplyUrl(url));
     setCopiedId(id);
+    toast.success('URL Copied', 'Direct application link copied to clipboard.');
     setTimeout(() => setCopiedId(null), 2000);
   };
 
@@ -138,8 +142,10 @@ export const JobRadarWorkspace: React.FC<JobRadarWorkspaceProps> = ({ onBack }) 
         ...prev,
         totalJobs: Math.max(0, prev.totalJobs - 1),
       }));
-    } catch (err) {
+      toast.delete('Job Removed', 'Job listing removed from radar.');
+    } catch (err: any) {
       console.error('Failed to delete job:', err);
+      toast.error('Deletion Failed', err?.message || 'Could not delete job.');
     }
   };
 

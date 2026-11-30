@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { X, Copy, Check, Download } from 'lucide-react';
 import { LocalMarkdownNote } from './markdownParser';
+import { toast } from '@/components/common/Toast';
 
 interface RawMarkdownModalProps {
   note: LocalMarkdownNote | null;
@@ -15,6 +16,7 @@ export const RawMarkdownModal: React.FC<RawMarkdownModalProps> = ({ note, onClos
   const handleCopy = () => {
     navigator.clipboard.writeText(note.rawContent);
     setCopied(true);
+    toast.success('Markdown Copied', `"${note.title}" raw markdown copied to clipboard.`);
     setTimeout(() => setCopied(false), 2000);
   };
 
@@ -28,6 +30,7 @@ export const RawMarkdownModal: React.FC<RawMarkdownModalProps> = ({ note, onClos
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
+    toast.success('File Exported', `"${note.title}" downloaded.`);
   };
 
   return (

@@ -27,6 +27,7 @@ import { DeleteConfirmModal } from '@/components/common/DeleteConfirmModal';
 import { MultiCodeViewer } from '@/components/common/MultiCodeViewer';
 import { parseCodeBlocks } from '@/utils/codeBlockUtils';
 import { ThemeToggle } from '@/components/common/ThemeToggle';
+import { toast } from '@/components/common/Toast';
 
 interface GitMarkdownVaultProps {
   onBack: () => void;
@@ -89,11 +90,13 @@ export const GitMarkdownVault: React.FC<GitMarkdownVaultProps> = ({
     try {
       const created = await localNotesApi.createNote(payload);
       showNotice(`Successfully created ${payload.title} in src/content/notes/${payload.category}/`);
+      toast.success('Note Created', `"${payload.title}" committed to Git Markdown Vault.`);
       await loadNotes();
       if (created && created.id) {
         setActiveNoteId(created.id);
       }
     } catch (err: any) {
+      toast.error('Creation Failed', err?.message || 'Could not save markdown note.');
       throw err;
     }
   };
@@ -103,11 +106,13 @@ export const GitMarkdownVault: React.FC<GitMarkdownVaultProps> = ({
     try {
       const created = await localNotesApi.uploadFile(file, category);
       showNotice(`Uploaded ${file.name} to local repository vault!`);
+      toast.success('Markdown Uploaded', `"${file.name}" indexed to Git Markdown Vault.`);
       await loadNotes();
       if (created && created.id) {
         setActiveNoteId(created.id);
       }
     } catch (err: any) {
+      toast.error('Upload Failed', err?.message || 'Could not upload markdown file.');
       throw err;
     }
   };
@@ -118,13 +123,16 @@ export const GitMarkdownVault: React.FC<GitMarkdownVaultProps> = ({
     try {
       await localNotesApi.deleteNote(noteToDelete.relativePath);
       showNotice(`Deleted ${noteToDelete.filename} from disk`);
+      toast.delete('Note Removed', `"${noteToDelete.title}" deleted from repository.`);
       if (activeNoteId === noteToDelete.id) {
         setActiveNoteId(null);
       }
       setNoteToDelete(null);
       await loadNotes();
     } catch (err: any) {
-      showNotice('Failed to delete note from disk: ' + (err.response?.data?.error || err.message), 'error');
+      const msg = err.response?.data?.error || err.message || 'Failed to delete note.';
+      showNotice('Failed to delete note from disk: ' + msg, 'error');
+      toast.error('Deletion Failed', msg);
     }
   };
 
@@ -139,11 +147,13 @@ export const GitMarkdownVault: React.FC<GitMarkdownVaultProps> = ({
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
+    toast.success('File Exported', `"${note.title}" downloaded as .md.`);
   };
 
   const handleCopyRaw = (rawText: string) => {
     navigator.clipboard.writeText(rawText);
     setCopiedRaw(true);
+    toast.success('Markdown Copied', 'Raw markdown content copied to clipboard.');
     setTimeout(() => setCopiedRaw(false), 2000);
   };
 

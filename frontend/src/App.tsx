@@ -22,6 +22,7 @@ import { CreatorModal } from './components/common/CreatorModal';
 import { PageMascot } from './components/common/PageMascot';
 import { AiTutorMascotTrigger } from './components/common/AiTutorMascotTrigger';
 import { KovalFooter } from './features/landing/KovalFooter';
+import { toast } from './components/common/Toast';
 import { Search, Plus, ArrowUpRight, Hash, X, BookOpen, HardDrive, FolderGit2, RefreshCw } from 'lucide-react';
 
 // Mapper from backend API entry to frontend RecallEntry
@@ -171,13 +172,15 @@ export const App: React.FC = () => {
 
   const handleLoginSuccess = (user: AuthUser) => {
     setCurrentUser(user);
+    toast.success('Session Authenticated', `Welcome back, @${user.username} (${user.role})`);
     loadData(0);
   };
 
   const handleLogout = () => {
     authApi.logout();
     setCurrentUser(null);
-    setEntries([]);
+    toast.info('Session Terminated', 'Signed out successfully. Switched to guest read-only view.');
+    loadData(0);
   };
 
   useEffect(() => {
@@ -226,9 +229,12 @@ export const App: React.FC = () => {
       };
       setCategories((prev) => [...prev, newCat]);
       setActiveTab(created.slug);
+      toast.success('Category Indexed', `Category "/ ${created.slug}" is ready for topics.`);
     } catch (err: any) {
       console.error('Failed to create category:', err);
-      setErrorMsg(err.response?.data?.detail || 'Failed to create category on database.');
+      const msg = err.response?.data?.detail || err.response?.data?.message || 'Failed to create category on database.';
+      setErrorMsg(msg);
+      toast.error('Category Creation Failed', msg);
     }
   };
 
@@ -258,9 +264,12 @@ export const App: React.FC = () => {
 
       const mapped = mapApiEntryToRecallEntry(created);
       setEntries((prev) => [mapped, ...prev]);
+      toast.success('Memory Log Indexed', `"${created.title}" successfully saved with zero DB bloat.`);
     } catch (err: any) {
       console.error('Failed to create entry on database:', err);
-      setErrorMsg(err.response?.data?.detail || 'Failed to save entry to database.');
+      const msg = err.response?.data?.detail || err.response?.data?.message || 'Failed to save entry to database.';
+      setErrorMsg(msg);
+      toast.error('Entry Creation Failed', msg);
     }
   };
 
@@ -283,6 +292,7 @@ export const App: React.FC = () => {
         });
         const mapped = mapApiEntryToRecallEntry(updated);
         setEntries((prev) => prev.map((e) => (e.id === topicData.id ? mapped : e)));
+        toast.success('Topic Updated', `"${updated.title}" changes saved to memory vault.`);
         return {
           ...topicData,
           id: mapped.id,
@@ -310,6 +320,7 @@ export const App: React.FC = () => {
         });
         const mapped = mapApiEntryToRecallEntry(created);
         setEntries((prev) => [mapped, ...prev.filter((e) => e.id !== topicData.id)]);
+        toast.success('New Topic Indexed', `"${created.title}" added to / ${cleanSlug}.`);
         return {
           ...topicData,
           id: mapped.id,
@@ -318,7 +329,9 @@ export const App: React.FC = () => {
       }
     } catch (err: any) {
       console.error('Failed to save topic to database:', err);
-      setErrorMsg(err.response?.data?.detail || 'Failed to save topic changes to database.');
+      const msg = err.response?.data?.detail || err.response?.data?.message || 'Failed to save topic changes to database.';
+      setErrorMsg(msg);
+      toast.error('Failed to Save Topic', msg);
       return undefined;
     }
   };
@@ -330,12 +343,16 @@ export const App: React.FC = () => {
         await api.deleteEntry(topicId);
       }
       setEntries((prev) => prev.filter((e) => e.id !== topicId));
+      toast.delete('Topic Removed', 'Topic deleted from category index.');
     } catch (err: any) {
       console.error('Failed to delete topic from database:', err);
       if (err.response?.status === 404) {
         setEntries((prev) => prev.filter((e) => e.id !== topicId));
+        toast.delete('Topic Removed', 'Topic removed from local index.');
       } else {
-        setErrorMsg('Failed to delete topic: ' + (err.response?.data?.detail || err.message));
+        const msg = err.response?.data?.detail || err.message;
+        setErrorMsg('Failed to delete topic: ' + msg);
+        toast.error('Deletion Failed', msg);
       }
     }
   };
@@ -344,6 +361,7 @@ export const App: React.FC = () => {
   const handleConfirmDelete = async () => {
     if (entryToDelete) {
       const targetId = entryToDelete.id;
+      const targetTitle = entryToDelete.title;
       if (activeReaderEntry?.id === targetId) {
         setActiveReaderEntry(null);
       }
@@ -354,12 +372,16 @@ export const App: React.FC = () => {
           await api.deleteEntry(targetId);
         }
         setEntries((prev) => prev.filter((e) => e.id !== targetId));
+        toast.delete('Entry Deleted', `"${targetTitle}" permanently removed from memory log.`);
       } catch (err: any) {
         console.error('Failed to delete entry from database:', err);
         if (err.response?.status === 404) {
           setEntries((prev) => prev.filter((e) => e.id !== targetId));
+          toast.delete('Entry Deleted', `"${targetTitle}" removed from index.`);
         } else {
-          setErrorMsg(err.response?.data?.detail || 'Failed to delete entry from database.');
+          const msg = err.response?.data?.detail || err.message || 'Failed to delete entry.';
+          setErrorMsg(msg);
+          toast.error('Deletion Failed', msg);
         }
       }
     } else if (categoryToDelete) {
@@ -373,6 +395,7 @@ export const App: React.FC = () => {
         if (activeTab === targetSlug) {
           setActiveTab('all');
         }
+        toast.delete('Category Deleted', `Category "/ ${targetSlug}" and its topics removed.`);
       } catch (err: any) {
         console.error('Failed to delete category from database:', err);
         if (err.response?.status === 404) {
@@ -381,8 +404,11 @@ export const App: React.FC = () => {
           if (activeTab === targetSlug) {
             setActiveTab('all');
           }
+          toast.delete('Category Deleted', `Category "/ ${targetSlug}" removed.`);
         } else {
-          setErrorMsg(err.response?.data?.detail || 'Failed to delete category from database.');
+          const msg = err.response?.data?.detail || err.message || 'Failed to delete category.';
+          setErrorMsg(msg);
+          toast.error('Deletion Failed', msg);
         }
       }
     }

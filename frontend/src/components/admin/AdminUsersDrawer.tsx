@@ -4,6 +4,7 @@ import {
   AlertCircle, RefreshCw, BarChart3, FileText, FolderTree, Filter, Search, UserCheck
 } from 'lucide-react';
 import { authApi, AuthUser, ActivityLog, AdminOverviewStats } from '../../services/authApi';
+import { toast } from '../common/Toast';
 
 interface AdminUsersDrawerProps {
   isOpen: boolean;
@@ -81,6 +82,7 @@ export const AdminUsersDrawer: React.FC<AdminUsersDrawerProps> = ({
       });
 
       setSuccessMsg(`User '${newUsername.trim()}' created successfully.`);
+      toast.success('User Account Created', `Administrator @${newUsername.trim()} indexed with ${newRole}.`);
       setNewUsername('');
       setNewPassword('');
       setNewName('');
@@ -89,7 +91,9 @@ export const AdminUsersDrawer: React.FC<AdminUsersDrawerProps> = ({
       setTimeout(() => setSuccessMsg(null), 3000);
     } catch (err: any) {
       console.error('Failed to create user:', err);
-      setError(err?.response?.data?.message || err?.message || 'Failed to create user.');
+      const detail = err?.response?.data?.message || err?.message || 'Failed to create user.';
+      setError(detail);
+      toast.error('User Creation Failed', detail);
     } finally {
       setIsSubmitting(false);
     }
@@ -97,7 +101,7 @@ export const AdminUsersDrawer: React.FC<AdminUsersDrawerProps> = ({
 
   const handleDeleteUser = async (id: number, username: string) => {
     if (username === 'Recall4224') {
-      alert('Cannot delete primary system Administrator (Recall4224).');
+      toast.warning('Action Denied', 'Cannot delete primary system Administrator (Recall4224).');
       return;
     }
     if (!window.confirm(`Are you sure you want to remove user '${username}'?`)) {
@@ -108,11 +112,14 @@ export const AdminUsersDrawer: React.FC<AdminUsersDrawerProps> = ({
       setLoading(true);
       await authApi.deleteUser(id);
       setSuccessMsg(`User '${username}' removed.`);
+      toast.delete('User Removed', `User @${username} removed from system.`);
       void loadData();
       setTimeout(() => setSuccessMsg(null), 3000);
     } catch (err: any) {
       console.error('Failed to delete user:', err);
-      setError(err?.response?.data?.message || err?.message || 'Failed to delete user.');
+      const detail = err?.response?.data?.message || err?.message || 'Failed to delete user.';
+      setError(detail);
+      toast.error('Deletion Failed', detail);
     } finally {
       setLoading(false);
     }
