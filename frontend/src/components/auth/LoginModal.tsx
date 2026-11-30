@@ -19,6 +19,17 @@ export const LoginModal: React.FC<LoginModalProps> = ({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Lock body scroll while modal is open
+  React.useEffect(() => {
+    if (isOpen) {
+      const prev = document.body.style.overflow;
+      document.body.style.overflow = 'hidden';
+      return () => {
+        document.body.style.overflow = prev;
+      };
+    }
+  }, [isOpen]);
+
   if (!isOpen) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -48,8 +59,15 @@ export const LoginModal: React.FC<LoginModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="relative w-full max-w-md bg-ground border-2 border-ink shadow-2xl p-6 sm:p-8 animate-in fade-in zoom-in-95 duration-150">
+    <div
+      data-lenis-prevent
+      onWheel={(e) => e.stopPropagation()}
+      className="fixed inset-0 z-50 overflow-y-auto bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+    >
+      <div
+        data-lenis-prevent
+        className="relative w-full max-w-md bg-ground border-2 border-ink shadow-2xl p-6 sm:p-8 animate-in fade-in zoom-in-95 duration-150 overscroll-contain"
+      >
         {/* Header */}
         <div className="flex items-center justify-between border-b border-ink pb-4 mb-6">
           <div className="flex items-center gap-2">

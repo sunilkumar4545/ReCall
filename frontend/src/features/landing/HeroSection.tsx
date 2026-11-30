@@ -98,7 +98,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
               <img
                 src="/sunil-avatar.jpg"
                 alt="Sunil - Creator & Architect"
-                className="w-full h-full object-cover grayscale contrast-125 group-hover:grayscale-0 transition-all duration-300"
+                className="w-full h-full object-cover contrast-110 transition-all duration-300"
               />
             </div>
             <div className="flex flex-col">

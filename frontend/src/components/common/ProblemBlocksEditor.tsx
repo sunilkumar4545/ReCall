@@ -214,6 +214,8 @@ export const ProblemBlocksEditor: React.FC<ProblemBlocksEditorProps> = ({
           Problem Approach, Intuition & Explanation (Saved with this problem):
         </label>
         <textarea
+          data-lenis-prevent
+          onWheel={(e) => e.stopPropagation()}
           rows={3}
           value={block.explanation || ''}
           onChange={(e) => handleUpdateBlock(block.id, 'explanation', e.target.value)}
@@ -228,6 +230,8 @@ export const ProblemBlocksEditor: React.FC<ProblemBlocksEditorProps> = ({
           Solution Code ({block.language || defaultLanguage}):
         </label>
         <textarea
+          data-lenis-prevent
+          onWheel={(e) => e.stopPropagation()}
           rows={6}
           value={block.code}
           onChange={(e) => handleUpdateBlock(block.id, 'code', e.target.value)}
@@ -270,7 +274,11 @@ export const ProblemBlocksEditor: React.FC<ProblemBlocksEditorProps> = ({
   const activeBlock = blocks[activeTab] || blocks[0];
 
   return (
-    <div className="space-y-4 font-sans">
+    <div
+      data-lenis-prevent
+      onWheel={(e) => e.stopPropagation()}
+      className="space-y-4 font-sans"
+    >
       {/* Header & Quick Action Buttons */}
       <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-ink-hairline">
         <div className="flex items-center gap-2">

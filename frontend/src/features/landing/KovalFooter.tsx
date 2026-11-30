@@ -98,7 +98,7 @@ export const KovalFooter: React.FC<KovalFooterProps> = ({
                 <img
                   src="/sunil-avatar.jpg"
                   alt="Sunil Kumar"
-                  className="w-full h-full object-cover grayscale hover:grayscale-0 transition-all"
+                  className="w-full h-full object-cover transition-all"
                 />
               </div>
               <span className="bg-ink text-ground px-2 py-1 text-[10px] uppercase font-bold tracking-wider">

@@ -33,6 +33,17 @@ export const NewLocalMarkdownModal: React.FC<NewLocalMarkdownModalProps> = ({
   const [showPreview, setShowPreview] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  // Lock body scroll while modal is open
+  React.useEffect(() => {
+    if (isOpen) {
+      const prev = document.body.style.overflow;
+      document.body.style.overflow = 'hidden';
+      return () => {
+        document.body.style.overflow = prev;
+      };
+    }
+  }, [isOpen]);
+
   if (!isOpen) return null;
 
   const effectiveCategory = category === 'custom' ? (customCategory.trim() || 'general') : category;
@@ -86,8 +97,15 @@ export const NewLocalMarkdownModal: React.FC<NewLocalMarkdownModalProps> = ({
   });
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-150">
-      <div className="relative w-full max-w-3xl bg-ground border-2 border-ink p-6 sm:p-8 shadow-brutalist max-h-[90vh] overflow-y-auto">
+    <div
+      data-lenis-prevent
+      onWheel={(e) => e.stopPropagation()}
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-150"
+    >
+      <div
+        data-lenis-prevent
+        className="relative w-full max-w-3xl bg-ground border-2 border-ink p-6 sm:p-8 shadow-brutalist max-h-[90vh] overflow-y-auto overscroll-contain"
+      >
         {/* Header */}
         <div className="flex items-center justify-between pb-4 border-b border-ink-hairline mb-6 font-mono">
           <div className="flex items-center gap-2">

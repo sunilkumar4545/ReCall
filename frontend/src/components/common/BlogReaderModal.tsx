@@ -32,9 +32,27 @@ export const BlogReaderModal: React.FC<BlogReaderModalProps> = ({
   const isOwner = Boolean(currentUser && entry.createdBy?.toLowerCase() === currentUser.username.toLowerCase());
   const canDelete = Boolean(currentUser && (currentUser.role === 'ROLE_ADMIN' || isOwner));
 
+  // Prevent background scrolling and lock body when modal is open
+  React.useEffect(() => {
+    if (entry) {
+      const prevOverflow = document.body.style.overflow;
+      document.body.style.overflow = 'hidden';
+      return () => {
+        document.body.style.overflow = prevOverflow;
+      };
+    }
+  }, [entry]);
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-in fade-in duration-150 overflow-y-auto">
-      <div className="relative w-full max-w-3xl bg-ground border-2 border-ink p-6 sm:p-10 shadow-brutalist my-8 animate-in zoom-in-95 duration-150 max-h-[90vh] overflow-y-auto">
+    <div
+      data-lenis-prevent
+      onWheel={(e) => e.stopPropagation()}
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-in fade-in duration-150 overflow-y-auto"
+    >
+      <div
+        data-lenis-prevent
+        className="relative w-full max-w-3xl bg-ground border-2 border-ink p-6 sm:p-10 shadow-brutalist my-8 animate-in zoom-in-95 duration-150 max-h-[90vh] overflow-y-auto overscroll-contain"
+      >
         {/* Top Header Bar */}
         <div className="flex items-center justify-between pb-4 border-b border-ink-hairline mb-6 font-mono text-xs">
           <div className="flex items-center gap-2">

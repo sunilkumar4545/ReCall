@@ -23,10 +23,25 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, onClose]);
 
+  // Lock body scroll while modal is open
+  useEffect(() => {
+    if (isOpen) {
+      const prev = document.body.style.overflow;
+      document.body.style.overflow = 'hidden';
+      return () => {
+        document.body.style.overflow = prev;
+      };
+    }
+  }, [isOpen]);
+
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-ink/75 backdrop-blur-sm animate-fade-in">
+    <div
+      data-lenis-prevent
+      onWheel={(e) => e.stopPropagation()}
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-ink/75 backdrop-blur-sm animate-fade-in"
+    >
       {/* Clickable backdrop */}
       <button
         type="button"
@@ -36,7 +51,10 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
       />
 
       {/* Brutalist Dialog Window */}
-      <div className="relative w-full max-w-2xl bg-ground border-2 border-ink shadow-brutalist z-10 overflow-hidden text-ink font-sans">
+      <div
+        data-lenis-prevent
+        className="relative w-full max-w-2xl bg-ground border-2 border-ink shadow-brutalist z-10 overflow-hidden text-ink font-sans overscroll-contain"
+      >
         {/* Header Bar */}
         <div className="flex items-center justify-between px-4 py-2.5 bg-ink text-ground border-b-2 border-ink select-none font-mono">
           <div className="flex items-center gap-2 text-xs font-bold tracking-wider uppercase">

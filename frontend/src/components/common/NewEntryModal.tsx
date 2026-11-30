@@ -63,6 +63,17 @@ export const NewEntryModal: React.FC<NewEntryModalProps> = ({
     }
   }, [isOpen, activeCategory, categories]);
 
+  // Prevent background scrolling and lock body when modal is open
+  useEffect(() => {
+    if (isOpen) {
+      const prevOverflow = document.body.style.overflow;
+      document.body.style.overflow = 'hidden';
+      return () => {
+        document.body.style.overflow = prevOverflow;
+      };
+    }
+  }, [isOpen]);
+
   if (!isOpen) return null;
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -106,8 +117,16 @@ export const NewEntryModal: React.FC<NewEntryModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 md:p-6 bg-black/60 backdrop-blur-sm animate-in fade-in duration-150">
-      <div className="relative w-full max-w-4xl bg-ground border-2 border-ink shadow-brutalist flex flex-col max-h-[92vh] sm:max-h-[88vh] overflow-hidden animate-in zoom-in-95 duration-150">
+    <div
+      data-lenis-prevent
+      onWheel={(e) => e.stopPropagation()}
+      className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 md:p-6 bg-black/60 backdrop-blur-sm animate-in fade-in duration-150"
+    >
+      <div
+        data-lenis-prevent
+        onWheel={(e) => e.stopPropagation()}
+        className="relative w-full max-w-4xl bg-ground border-2 border-ink shadow-brutalist flex flex-col max-h-[92vh] sm:max-h-[88vh] overflow-hidden animate-in zoom-in-95 duration-150 overscroll-contain"
+      >
         {/* Pinned Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b-2 border-ink bg-ground shrink-0 select-none">
           <div className="flex items-center gap-2">
@@ -128,7 +147,11 @@ export const NewEntryModal: React.FC<NewEntryModalProps> = ({
 
         {/* Scrollable Form Body */}
         <form onSubmit={handleSubmit} className="flex-1 flex flex-col min-h-0 overflow-hidden">
-          <div className="flex-1 overflow-y-auto p-6 sm:p-8 space-y-5 scrollbar-thin">
+          <div
+            data-lenis-prevent
+            onWheel={(e) => e.stopPropagation()}
+            className="flex-1 overflow-y-auto p-6 sm:p-8 space-y-5 scrollbar-thin overscroll-contain"
+          >
             {/* Row 1: Category & Title */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
