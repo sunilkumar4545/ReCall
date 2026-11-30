@@ -2,6 +2,7 @@ package com.recall.service.impl;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.recall.common.exception.BadRequestException;
 import com.recall.dto.request.AiChatRequest;
 import com.recall.dto.response.AiChatResponse;
 import com.recall.dto.response.AiTokenStatsResponse;
@@ -124,9 +125,29 @@ public class AiServiceImpl implements AiService {
 
     @Override
     public AiChatResponse chat(AiChatRequest request) {
+        return chat(request, false);
+    }
+
+    @Override
+    public AiChatResponse chat(AiChatRequest request, boolean isAdmin) {
         ensureTelemetryLoaded();
         String userMessage = request.getMessage().trim();
-        log.info("AI Chat query received: '{}'", userMessage);
+        log.info("AI Chat query received (isAdmin={}): '{}'", isAdmin, userMessage);
+
+        // Determine effective Gemini API key:
+        // Admin uses server's pre-configured key; visitors must supply their own free Gemini key.
+        String effectiveGeminiKey;
+        if (isAdmin) {
+            effectiveGeminiKey = (this.geminiApiKey != null && !this.geminiApiKey.isBlank())
+                    ? this.geminiApiKey
+                    : request.getApiKey();
+        } else {
+            effectiveGeminiKey = request.getApiKey();
+            if (effectiveGeminiKey == null || effectiveGeminiKey.trim().isBlank()) {
+                throw new BadRequestException("Gemini API Key Required: Non-admin visitors must provide a personal Google Gemini API key to use the AI Tutor. Enter your key in the AI Tutor drawer.");
+            }
+            effectiveGeminiKey = effectiveGeminiKey.trim();
+        }
 
         // 1. RAG: Retrieve matching notes from user's vault
         List<RecallEntryResponse> matchingEntries = retrieveRelevantNotes(userMessage, request.getCategorySlug());
@@ -136,34 +157,35 @@ public class AiServiceImpl implements AiService {
 
         String contextBlock = buildContextBlock(matchingEntries);
 
-        // 2. Dual-Engine execution with automatic fallback
-        boolean tryGeminiFirst = !"groq".equalsIgnoreCase(configuredProvider);
-
-        if (tryGeminiFirst && geminiApiKey != null && !geminiApiKey.isBlank()) {
+        // 2. Dual-Engine execution
+        if (effectiveGeminiKey != null && !effectiveGeminiKey.isBlank()) {
             try {
-                LlmResult result = callGemini(userMessage, contextBlock, request.getHistory());
+                LlmResult result = callGemini(userMessage, contextBlock, request.getHistory(), effectiveGeminiKey);
                 return buildResponse(result, "Google Gemini", geminiModel, referencedTitles);
             } catch (Exception e) {
-                log.warn("Gemini call failed or rate-limited: {}. Attempting failover to Groq...", e.getMessage());
+                log.warn("Gemini call failed with provided key: {}. Attempting failover if admin...", e.getMessage());
+                if (!isAdmin) {
+                    throw new BadRequestException("Google Gemini request failed with your key: " + e.getMessage());
+                }
             }
         }
 
-        // Failover / Direct call to Groq
-        if (groqApiKey != null && !groqApiKey.isBlank()) {
+        // Admin failover to Groq Cloud
+        if (isAdmin && groqApiKey != null && !groqApiKey.isBlank()) {
             try {
                 LlmResult result = callGroq(userMessage, contextBlock, request.getHistory());
                 return buildResponse(result, "Groq Cloud", groqModel, referencedTitles);
             } catch (Exception e) {
-                log.error("Groq call failed as well: {}", e.getMessage(), e);
+                log.error("Groq failover call failed as well: {}", e.getMessage(), e);
             }
         }
 
-        // If both failed or keys missing
+        // If models could not be reached
         long used = accumulatedTokens.get();
         return AiChatResponse.builder()
-                .reply("I am currently unable to reach the AI models. Please check that GEMINI_API_KEY or GROQ_API_KEY is configured in backend/.env.")
-                .provider("Offline Fallback")
-                .modelUsed("none")
+                .reply("Unable to generate AI answer. Please verify that your Gemini API key is valid and has sufficient quota.")
+                .provider(isAdmin ? "Offline Fallback" : "User Key Direct")
+                .modelUsed("offline")
                 .referencedNotes(referencedTitles)
                 .timestamp(Instant.now())
                 .promptTokens(0)
@@ -292,7 +314,7 @@ public class AiServiceImpl implements AiService {
         return sb.toString();
     }
 
-    private LlmResult callGemini(String message, String contextBlock, List<AiChatRequest.ChatMessageDto> history) {
+    private LlmResult callGemini(String message, String contextBlock, List<AiChatRequest.ChatMessageDto> history, String apiKey) {
         String url = "https://generativelanguage.googleapis.com/v1beta/models/" + geminiModel + ":generateContent";
 
         List<Map<String, Object>> contents = new ArrayList<>();
@@ -321,7 +343,7 @@ public class AiServiceImpl implements AiService {
         String responseJson = restClient.post()
                 .uri(url)
                 .header("Content-Type", MediaType.APPLICATION_JSON_VALUE)
-                .header("X-goog-api-key", geminiApiKey)
+                .header("X-goog-api-key", apiKey)
                 .body(body)
                 .retrieve()
                 .body(String.class);

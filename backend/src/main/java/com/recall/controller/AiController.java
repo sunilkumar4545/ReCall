@@ -11,6 +11,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 @Slf4j
@@ -24,8 +25,13 @@ public class AiController {
 
     @PostMapping("/chat")
     @Operation(summary = "Query the AI tutor with RAG context over saved notes")
-    public ResponseEntity<ApiResponse<AiChatResponse>> chat(@Valid @RequestBody AiChatRequest request) {
-        AiChatResponse response = aiService.chat(request);
+    public ResponseEntity<ApiResponse<AiChatResponse>> chat(
+            @Valid @RequestBody AiChatRequest request,
+            Authentication authentication
+    ) {
+        boolean isAdmin = authentication != null && authentication.isAuthenticated()
+                && authentication.getAuthorities().stream().anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
+        AiChatResponse response = aiService.chat(request, isAdmin);
         return ResponseEntity.ok(ApiResponse.success(response, "AI response generated"));
     }
 

@@ -21,6 +21,8 @@ public class AiChatRequest {
 
     private String categorySlug;
 
+    private String apiKey;
+
     @Data
     @Builder
     @NoArgsConstructor

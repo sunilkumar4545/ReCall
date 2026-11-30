@@ -236,6 +236,7 @@ export const api = {
     message: string;
     history?: { role: string; content: string }[];
     categorySlug?: string;
+    apiKey?: string;
   }): Promise<{
     reply: string;
     modelUsed: string;

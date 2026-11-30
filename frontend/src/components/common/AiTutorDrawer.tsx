@@ -1,7 +1,8 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { X, Send, BookOpen, RefreshCw, Terminal, Check, Copy, Cpu } from 'lucide-react';
+import { X, Send, BookOpen, RefreshCw, Terminal, Check, Copy, Cpu, Key, Shield, ExternalLink, Eye, EyeOff } from 'lucide-react';
 import { Mascot } from 'page-mascot';
 import { api, API_BASE_URL } from '@/services/api';
+import { authApi } from '@/services/authApi';
 import { AiChatMessage, AiTokenStats } from '@/types';
 import { toast } from './Toast';
 
@@ -40,6 +41,18 @@ export const AiTutorDrawer: React.FC<AiTutorDrawerProps> = ({
   const chatFeedRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
+  // Auth & BYOK (Bring Your Own Key) State:
+  // Admin automatically uses server-configured keys; visitors must provide their free Google Gemini API key.
+  const isAdmin = authApi.isAdmin();
+  const [visitorApiKey, setVisitorApiKey] = useState<string>(() => {
+    return localStorage.getItem('recall_visitor_gemini_key') || '';
+  });
+  const [apiKeyInput, setApiKeyInput] = useState<string>(() => {
+    return localStorage.getItem('recall_visitor_gemini_key') || '';
+  });
+  const [showKeyGuide, setShowKeyGuide] = useState<boolean>(!authApi.isAdmin() && !localStorage.getItem('recall_visitor_gemini_key'));
+  const [showKeyVisible, setShowKeyVisible] = useState<boolean>(false);
+
   // Sync token metrics on open
   useEffect(() => {
     if (isOpen) {
@@ -50,6 +63,34 @@ export const AiTutorDrawer: React.FC<AiTutorDrawerProps> = ({
         .catch((err) => console.warn('Could not fetch initial token telemetry:', err));
     }
   }, [isOpen]);
+
+  // Keep apiKeyInput synced if visitorApiKey changes
+  useEffect(() => {
+    if (!isAdmin && !visitorApiKey) {
+      setShowKeyGuide(true);
+    }
+  }, [isAdmin, visitorApiKey]);
+
+  const handleSaveApiKey = (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    const cleanKey = apiKeyInput.trim();
+    if (!cleanKey) {
+      toast.warning('API Key Required', 'Please paste a valid Google Gemini API key.');
+      return;
+    }
+    setVisitorApiKey(cleanKey);
+    localStorage.setItem('recall_visitor_gemini_key', cleanKey);
+    setShowKeyGuide(false);
+    toast.success('Gemini Key Connected', 'Your Gemini API key is now active for this session.');
+  };
+
+  const handleClearApiKey = () => {
+    setVisitorApiKey('');
+    setApiKeyInput('');
+    localStorage.removeItem('recall_visitor_gemini_key');
+    setShowKeyGuide(true);
+    toast.info('API Key Cleared', 'Visitor Gemini API key removed.');
+  };
 
   // Auto-scroll inside the chat container ONLY (never affects parent page)
   useEffect(() => {
@@ -73,6 +114,13 @@ export const AiTutorDrawer: React.FC<AiTutorDrawerProps> = ({
     const textToSend = (messageText || input).trim();
     if (!textToSend || loading) return;
 
+    // Guard: Visitors must supply their Gemini API key
+    if (!isAdmin && !visitorApiKey.trim()) {
+      setShowKeyGuide(true);
+      toast.warning('Gemini Key Required', 'Please enter your personal Google Gemini API key to query the AI Tutor.');
+      return;
+    }
+
     const userMessage: AiChatMessage = {
       id: Date.now().toString(),
       role: 'user',
@@ -95,6 +143,7 @@ export const AiTutorDrawer: React.FC<AiTutorDrawerProps> = ({
         message: textToSend,
         history,
         categorySlug: activeCategory !== 'all' ? activeCategory : undefined,
+        apiKey: !isAdmin ? visitorApiKey.trim() : undefined,
       });
 
       const assistantMessage: AiChatMessage = {
@@ -268,6 +317,139 @@ export const AiTutorDrawer: React.FC<AiTutorDrawerProps> = ({
           </div>
         </div>
 
+        {/* API Key Status & Simple BYOK Guide Box */}
+        {isAdmin ? (
+          <div className="px-4 py-2 bg-emerald-500/10 border-b border-ink flex items-center justify-between font-mono text-[10px]">
+            <div className="flex items-center gap-1.5 text-emerald-700 dark:text-emerald-400 font-bold">
+              <Shield className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+              <span>ADMIN KEY ACTIVE</span>
+            </div>
+            <span className="tech-pill text-[9px] bg-ground border border-ink text-ink-quiet">
+              SERVER-HOSTED GEMINI & GROQ
+            </span>
+          </div>
+        ) : (
+          <div className="border-b border-ink bg-ground">
+            {/* Key status bar */}
+            <div className="px-4 py-2 flex items-center justify-between font-mono text-[10px]">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <Key className="w-3.5 h-3.5 text-ink shrink-0" />
+                <span className="font-bold text-ink shrink-0">GEMINI KEY:</span>
+                {visitorApiKey ? (
+                  <span className="text-emerald-600 dark:text-emerald-400 font-semibold truncate">
+                    {visitorApiKey.substring(0, 6)}••••{visitorApiKey.slice(-4)}
+                  </span>
+                ) : (
+                  <span className="text-amber-600 dark:text-amber-400 font-bold">
+                    NOT CONFIGURED
+                  </span>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setShowKeyGuide((prev) => !prev)}
+                className="tech-pill text-[9px] hover:bg-ink hover:text-ground cursor-pointer transition-colors shrink-0"
+              >
+                {showKeyGuide ? 'Hide Guide' : visitorApiKey ? 'Change Key' : 'Setup Key'}
+              </button>
+            </div>
+
+            {/* Expandable Simple Guide Box */}
+            {showKeyGuide && (
+              <div className="p-3.5 bg-light border-t border-ink-hairline font-mono animate-in fade-in duration-150">
+                <div className="flex items-center justify-between mb-2">
+                  <span className="tech-pill-black text-[9px] px-2 py-0.5 font-bold">
+                    // FREE GEMINI API KEY SETUP
+                  </span>
+                  <span className="text-[10px] text-ink-quiet">100% FREE TIER</span>
+                </div>
+
+                <p className="font-sans text-xs text-ink-body mb-3 leading-relaxed">
+                  As a guest visitor, provide your free Google Gemini API key to ask questions, debug code, and explore architecture.
+                </p>
+
+                {/* 3-Step Guide */}
+                <div className="space-y-1.5 text-[11px] text-ink mb-3 pl-2 border-l-2 border-ink">
+                  <div className="flex items-start gap-1.5">
+                    <span className="font-bold">1.</span>
+                    <span>
+                      Open{' '}
+                      <a
+                        href="https://aistudio.google.com/app/apikey"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="underline font-bold text-ink hover:text-blue-600 inline-flex items-center gap-0.5"
+                      >
+                        Google AI Studio <ExternalLink className="w-2.5 h-2.5 inline" />
+                      </a>
+                    </span>
+                  </div>
+                  <div className="flex items-start gap-1.5">
+                    <span className="font-bold">2.</span>
+                    <span>Sign in with any Google account (free, no credit card required).</span>
+                  </div>
+                  <div className="flex items-start gap-1.5">
+                    <span className="font-bold">3.</span>
+                    <span>Click <strong>"Create API key"</strong>, copy it, and paste below:</span>
+                  </div>
+                </div>
+
+                {/* Key input form */}
+                <form onSubmit={handleSaveApiKey} className="space-y-2">
+                  <div className="relative">
+                    <input
+                      type={showKeyVisible ? 'text' : 'password'}
+                      value={apiKeyInput}
+                      onChange={(e) => setApiKeyInput(e.target.value)}
+                      placeholder="Paste AIzaSy... key here"
+                      className="w-full bg-ground border border-ink px-3 py-1.5 text-xs font-mono text-ink pr-10 focus:outline-none focus:ring-1 focus:ring-ink"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowKeyVisible((prev) => !prev)}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-ink-quiet hover:text-ink cursor-pointer"
+                      title={showKeyVisible ? 'Hide key' : 'Show key'}
+                    >
+                      {showKeyVisible ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                    </button>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 pt-1">
+                    <a
+                      href="https://aistudio.google.com/app/apikey"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-[10px] text-ink-quiet hover:text-ink underline flex items-center gap-1"
+                    >
+                      <span>Get Free Key</span>
+                      <ExternalLink className="w-2.5 h-2.5" />
+                    </a>
+
+                    <div className="flex items-center gap-2">
+                      {visitorApiKey && (
+                        <button
+                          type="button"
+                          onClick={handleClearApiKey}
+                          className="tech-pill text-[10px] hover:bg-red-50 hover:text-red-600 cursor-pointer"
+                        >
+                          Clear
+                        </button>
+                      )}
+                      <button
+                        type="submit"
+                        className="bg-ink text-ground hover:bg-neutral-800 border border-ink px-3 py-1 font-mono text-[11px] font-bold cursor-pointer"
+                      >
+                        Save Key
+                      </button>
+                    </div>
+                  </div>
+                </form>
+              </div>
+            )}
+          </div>
+        )}
+
         {/* Chat Feed */}
         <div
           ref={chatFeedRef}
@@ -381,7 +563,11 @@ export const AiTutorDrawer: React.FC<AiTutorDrawerProps> = ({
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={handleKeyDown}
-              placeholder="Ask a question or request a quiz..."
+              placeholder={
+                !isAdmin && !visitorApiKey
+                  ? "Enter your free Gemini key above to chat..."
+                  : "Ask a question, code debug, or interview problem..."
+              }
               className="flex-1 bg-transparent font-sans text-xs text-ink placeholder:text-ink-quiet focus:outline-none resize-none px-2 py-1 max-h-24"
             />
             <button
