@@ -20,6 +20,7 @@ import { LoginModal } from './components/auth/LoginModal';
 import { AdminUsersDrawer } from './components/admin/AdminUsersDrawer';
 import { CreatorModal } from './components/common/CreatorModal';
 import { PageMascot } from './components/common/PageMascot';
+import { KovalFooter } from './features/landing/KovalFooter';
 import { Search, Plus, ArrowUpRight, Hash, X, BookOpen, HardDrive, Bot, FolderGit2, RefreshCw, Lock, Key } from 'lucide-react';
 
 // Mapper from backend API entry to frontend RecallEntry
@@ -838,36 +839,21 @@ export const App: React.FC = () => {
         {/* Live Cloud Infrastructure & Storage Quota Dashboard (Bklit UI Inspired) */}
         <StorageTelemetrySection entriesCount={entries.length} />
 
-        {/* Minimal Footer */}
-        <footer className="border-t border-ink-hairline py-8 px-6 sm:px-10 max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between font-mono text-[11px] text-ink-quiet gap-4">
-          <button
-            type="button"
-            onClick={() => setIsCreatorModalOpen(true)}
-            className="flex items-center gap-2.5 hover:text-ink transition-colors cursor-pointer text-left focus:outline-none"
-            title="View System Architect & Creator Profile"
-          >
-            <div className="w-5 h-5 border border-ink overflow-hidden bg-ground">
-              <img
-                src="/sunil-avatar.jpg"
-                alt="Sunil - Creator"
-                className="w-full h-full object-cover grayscale"
-              />
-            </div>
-            <span>RECALL BY SUNIL4224 / 2026 / ALL LOGS VERIFIED</span>
-          </button>
-          <div className="flex items-center gap-4">
-            <a href="#how-it-works" className="hover:text-ink">/ system-design</a>
-            <a
-              href="https://github.com/sunilkumar4545/ReCall"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="hover:text-ink"
-            >
-              / open-source
-            </a>
-            <a href="#swagger" className="hover:text-ink">/ api-docs</a>
-          </div>
-        </footer>
+        {/* Koval SEO-Style Brutalist Footer with Halftone Transition & Creator Info */}
+        <KovalFooter
+          onSearch={(val) => {
+            setSearchQuery(val);
+            const target = document.getElementById('knowledge-base');
+            if (target) {
+              target.scrollIntoView({ behavior: 'smooth' });
+            }
+          }}
+          onOpenCreatorModal={() => setIsCreatorModalOpen(true)}
+          onOpenAiTutor={() => {
+            if (!currentUser) setIsLoginModalOpen(true);
+            else setIsAiDrawerOpen(true);
+          }}
+        />
 
         {/* Modal: Add New Category / Topic */}
         <NewCategoryModal
