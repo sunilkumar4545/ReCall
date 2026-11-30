@@ -85,10 +85,10 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/api/jobs/stream-status").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/ai/tokens").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/ai/chat").permitAll()
-                .requestMatchers(HttpMethod.GET, "/api/blogs/**").permitAll()
-                .requestMatchers(HttpMethod.POST, "/api/blogs/**").permitAll()
-                .requestMatchers(HttpMethod.PUT, "/api/blogs/**").permitAll()
-                .requestMatchers(HttpMethod.PATCH, "/api/blogs/**").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/blogs", "/api/blogs/**").permitAll()
+                .requestMatchers(HttpMethod.POST, "/api/blogs", "/api/blogs/**").permitAll()
+                .requestMatchers(HttpMethod.PUT, "/api/blogs", "/api/blogs/**").permitAll()
+                .requestMatchers(HttpMethod.PATCH, "/api/blogs", "/api/blogs/**").permitAll()
 
                 // Admin Only: User Management, DB Backups & Local Vault GitOps
                 .requestMatchers("/api/admin/**").hasAuthority("ROLE_ADMIN")
@@ -101,7 +101,7 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.DELETE, "/api/entries/**").authenticated()
                 .requestMatchers(HttpMethod.POST, "/api/categories/**").authenticated()
                 .requestMatchers(HttpMethod.DELETE, "/api/categories/**").authenticated()
-                .requestMatchers(HttpMethod.DELETE, "/api/blogs/**").authenticated()
+                .requestMatchers(HttpMethod.DELETE, "/api/blogs", "/api/blogs/**").authenticated()
                 .requestMatchers("/api/**").authenticated()
 
                 .anyRequest().authenticated()
