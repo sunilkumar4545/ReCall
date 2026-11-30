@@ -9,7 +9,7 @@ import java.time.Instant;
 /**
  * UserEntity
  * 
- * Represents an authenticated developer user in ReCall.
+ * Represents an authenticated user in ReCall (Admin or created user).
  */
 @Entity
 @Table(name = "users")
@@ -35,7 +35,27 @@ public class UserEntity {
 
     @Column(length = 50)
     @Builder.Default
-    private String provider = "GOOGLE";
+    private String provider = "LOCAL";
+
+    @Column(length = 100, unique = true)
+    private String username;
+
+    @Column(name = "password_hash", length = 255)
+    private String passwordHash;
+
+    @Column(length = 50, nullable = false)
+    @Builder.Default
+    private String role = "ROLE_ADMIN"; // ROLE_ADMIN, ROLE_USER
+
+    @Column(length = 50)
+    @Builder.Default
+    private String status = "ACTIVE"; // ACTIVE, INACTIVE
+
+    @Column(name = "created_by", length = 100)
+    private String createdBy;
+
+    @Column(name = "last_login_at")
+    private Instant lastLoginAt;
 
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)

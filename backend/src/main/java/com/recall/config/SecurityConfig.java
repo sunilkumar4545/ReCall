@@ -1,15 +1,20 @@
 package com.recall.config;
 
+import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.annotation.web.configurers.HeadersConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -21,19 +26,27 @@ import java.util.stream.Collectors;
 /**
  * SecurityConfig
  * 
- * Enterprise Spring Security Configuration:
- * - Stateless session architecture (RESTful)
- * - Strict Cross-Origin Resource Sharing (CORS) restricted to verified frontend origins
- * - CSRF disabled for stateless REST endpoints
- * - Frame-Options and Content-Type sniffing mitigations enabled
- * - Actuator endpoints locked down (only /actuator/health is open)
+ * Enterprise Spring Security 6 Configuration:
+ * - Stateless JWT Authentication
+ * - BCrypt Password Hashing
+ * - Strict Cross-Origin Resource Sharing (CORS)
+ * - Fine-grained Role-Based Access Control (Admin & Authenticated Users)
  */
 @Configuration
 @EnableWebSecurity
+@EnableMethodSecurity
+@RequiredArgsConstructor
 public class SecurityConfig {
+
+    private final JwtAuthenticationFilter jwtAuthenticationFilter;
 
     @Value("${cors.allowed-origins:http://localhost:3000,http://localhost:5173,http://127.0.0.1:3000,http://127.0.0.1:5173}")
     private String allowedOrigins;
+
+    @Bean
+    public PasswordEncoder passwordEncoder() {
+        return new BCryptPasswordEncoder(10);
+    }
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
@@ -52,6 +65,12 @@ public class SecurityConfig {
                 // Allow pre-flight CORS requests
                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
 
+                // Public Authentication Endpoints
+                .requestMatchers("/api/auth/**").permitAll()
+
+                // Health check & Actuator (Zero-scale monitoring)
+                .requestMatchers("/actuator/health", "/health", "/error", "/api/health").permitAll()
+
                 // Public OpenAPI / Swagger Documentation
                 .requestMatchers(
                     "/v3/api-docs/**",
@@ -59,17 +78,23 @@ public class SecurityConfig {
                     "/swagger-ui.html"
                 ).permitAll()
 
-                // ReCall Category, Memory Log & Backup Endpoints
-                .requestMatchers("/api/**").permitAll()
+                // Public Read for Landing Base View (Categories & Job Stream Status)
+                .requestMatchers(HttpMethod.GET, "/api/categories/**").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/jobs/stream-status").permitAll()
 
-                // Health check only (actuator metrics locked down)
-                .requestMatchers("/actuator/health", "/health", "/error").permitAll()
+                // Admin Only: User Management & Full Audit Activity Logs
+                .requestMatchers("/api/admin/**").hasAuthority("ROLE_ADMIN")
 
-                // Any other actuator or internal requests require authentication
+                // All other API operations (Entries, AI Tutor, Local Vault, Storage Stats) require authentication
+                .requestMatchers("/api/**").authenticated()
+
                 .anyRequest().authenticated()
             )
 
-            // 5. Security Headers
+            // 5. JWT Filter before UsernamePasswordAuthenticationFilter
+            .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
+
+            // 6. Security Headers
             .headers(headers -> headers
                 .frameOptions(HeadersConfigurer.FrameOptionsConfig::sameOrigin)
                 .contentTypeOptions(HeadersConfigurer.ContentTypeOptionsConfig::disable)

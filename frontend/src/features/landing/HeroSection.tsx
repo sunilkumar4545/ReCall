@@ -3,7 +3,8 @@ import gsap from 'gsap';
 import { KnowledgeCore3D } from '@/components/canvas3d/KnowledgeCore3D';
 import { ThemeToggle } from '@/components/common/ThemeToggle';
 import { startProductTour } from '@/features/tour/productTour';
-import { CornerDownLeft, HardDrive, Bot, FolderGit2, Search, Terminal, X } from 'lucide-react';
+import { CornerDownLeft, HardDrive, Bot, FolderGit2, Search, Terminal, X, Shield, User, LogOut, Key } from 'lucide-react';
+import { AuthUser } from '@/services/authApi';
 
 interface HeroSectionProps {
   onOpenStorageModal?: () => void;
@@ -14,6 +15,10 @@ interface HeroSectionProps {
   searchQuery?: string;
   onSearchChange?: (val: string) => void;
   onQuickTopicSelect?: (topic: string) => void;
+  currentUser?: AuthUser | null;
+  onOpenLoginModal?: () => void;
+  onOpenAdminUsers?: () => void;
+  onLogout?: () => void;
 }
 
 export const HeroSection: React.FC<HeroSectionProps> = ({
@@ -25,6 +30,10 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
   searchQuery,
   onSearchChange,
   onQuickTopicSelect,
+  currentUser,
+  onOpenLoginModal,
+  onOpenAdminUsers,
+  onLogout,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const headlineRef = useRef<HTMLHeadingElement>(null);
@@ -142,9 +151,49 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
             )}
 
             <span className="tech-pill">/ en</span>
-            <button className="tech-pill">
-              / login
-            </button>
+
+            {/* Auth Actions: Login or User Badge + Admin Controls + Logout */}
+            {!currentUser ? (
+              <button
+                onClick={onOpenLoginModal}
+                className="tech-pill-black hover:bg-neutral-800 flex items-center gap-1 font-semibold text-[11px]"
+                title="Authenticate as Administrator"
+              >
+                <Key className="w-3 h-3 text-ground" />
+                <span>/ login</span>
+              </button>
+            ) : (
+              <div className="flex items-center gap-1.5">
+                {currentUser.role === 'ROLE_ADMIN' && onOpenAdminUsers && (
+                  <button
+                    onClick={onOpenAdminUsers}
+                    className="tech-pill flex items-center gap-1 text-[10px] hover:bg-light"
+                    title="Manage Access Accounts & Track Audit Logs"
+                  >
+                    <Shield className="w-2.5 h-2.5" />
+                    <span>/ admin</span>
+                  </button>
+                )}
+
+                <span
+                  className="tech-pill-black text-[10px] px-2 py-0.5 flex items-center gap-1"
+                  title={`Logged in as ${currentUser.username} (${currentUser.role})`}
+                >
+                  <User className="w-2.5 h-2.5" />
+                  <span>{currentUser.username}</span>
+                </span>
+
+                {onLogout && (
+                  <button
+                    onClick={onLogout}
+                    className="tech-pill text-[10px] hover:bg-red-50 hover:text-red-600 transition-colors"
+                    title="Sign Out of Session"
+                  >
+                    <LogOut className="w-2.5 h-2.5" />
+                  </button>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Geometric Logo */}

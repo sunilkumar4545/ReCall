@@ -32,6 +32,15 @@ export const apiClient = axios.create({
   timeout: 60000,
 });
 
+// Attach JWT token from localStorage to every outgoing request if available
+apiClient.interceptors.request.use((config) => {
+  const token = localStorage.getItem('recall_token');
+  if (token && config.headers) {
+    config.headers.Authorization = `Bearer ${token}`;
+  }
+  return config;
+});
+
 /**
  * Asynchronously pings the backend health endpoint to initiate
  * container bootup on Render Free Tier without blocking page render.

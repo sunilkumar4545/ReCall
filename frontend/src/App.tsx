@@ -15,7 +15,10 @@ import { GitMarkdownVault } from './features/markdownVault/GitMarkdownVault';
 import { startProductTour } from './features/tour/productTour';
 import { Category, RecallEntry, TopicContent } from './types';
 import { api, ApiRecallEntry, API_BASE_URL, pingBackendWarmup } from './services/api';
-import { Search, Plus, ArrowUpRight, Hash, X, BookOpen, HardDrive, Bot, FolderGit2, RefreshCw } from 'lucide-react';
+import { authApi, AuthUser } from './services/authApi';
+import { LoginModal } from './components/auth/LoginModal';
+import { AdminUsersDrawer } from './components/admin/AdminUsersDrawer';
+import { Search, Plus, ArrowUpRight, Hash, X, BookOpen, HardDrive, Bot, FolderGit2, RefreshCw, Lock, Key } from 'lucide-react';
 
 // Mapper from backend API entry to frontend RecallEntry
 const mapApiEntryToRecallEntry = (item: ApiRecallEntry): RecallEntry => ({
@@ -48,6 +51,11 @@ export const App: React.FC = () => {
   const [isWakingUp, setIsWakingUp] = useState<boolean>(false);
   const [retryAttempt, setRetryAttempt] = useState<number>(0);
 
+  // Authentication State
+  const [currentUser, setCurrentUser] = useState<AuthUser | null>(() => authApi.getStoredUser());
+  const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
+  const [isAdminUsersOpen, setIsAdminUsersOpen] = useState(false);
+
   // Active filters and views
   const [activeTab, setActiveTab] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -69,14 +77,18 @@ export const App: React.FC = () => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'j') {
         e.preventDefault();
-        setIsAiDrawerOpen((prev) => !prev);
+        if (!authApi.isAuthenticated()) {
+          setIsLoginModalOpen(true);
+        } else {
+          setIsAiDrawerOpen((prev) => !prev);
+        }
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
-  // Load all categories and entries from backend database with cold-start detection & auto-retry
+  // Load categories and entries with cold-start detection, auth verification & auto-retry
   const loadData = useCallback(async (attempt = 0) => {
     // Initiate background warm-up ping for Render Free Tier container boot
     pingBackendWarmup();
@@ -93,14 +105,8 @@ export const App: React.FC = () => {
     }, 2500);
 
     try {
-      const [apiCategories, apiEntries] = await Promise.all([
-        api.getCategories(),
-        api.getEntries(),
-      ]);
-
-      clearTimeout(wakeTimer);
-      setIsWakingUp(false);
-      setRetryAttempt(0);
+      // 1. Categories are public for landing presentation
+      const apiCategories = await api.getCategories();
 
       const formattedCategories: Category[] = [
         { id: 'all', name: 'all', slug: 'all' },
@@ -110,9 +116,30 @@ export const App: React.FC = () => {
           slug: c.slug,
         })),
       ];
-
       setCategories(formattedCategories);
-      setEntries(apiEntries.map(mapApiEntryToRecallEntry));
+
+      // 2. Entries are protected: only fetched if user is authenticated
+      if (authApi.isAuthenticated()) {
+        try {
+          const apiEntries = await api.getEntries();
+          setEntries(apiEntries.map(mapApiEntryToRecallEntry));
+        } catch (entriesErr: any) {
+          if (entriesErr?.response?.status === 401) {
+            console.warn('Session expired or unauthorized. Clearing stored auth.');
+            authApi.logout();
+            setCurrentUser(null);
+            setEntries([]);
+          } else {
+            throw entriesErr;
+          }
+        }
+      } else {
+        setEntries([]);
+      }
+
+      clearTimeout(wakeTimer);
+      setIsWakingUp(false);
+      setRetryAttempt(0);
       setErrorMsg(null);
     } catch (err: any) {
       clearTimeout(wakeTimer);
@@ -138,6 +165,17 @@ export const App: React.FC = () => {
       setLoading(false);
     }
   }, []);
+
+  const handleLoginSuccess = (user: AuthUser) => {
+    setCurrentUser(user);
+    loadData(0);
+  };
+
+  const handleLogout = () => {
+    authApi.logout();
+    setCurrentUser(null);
+    setEntries([]);
+  };
 
   useEffect(() => {
     loadData();
@@ -399,10 +437,19 @@ export const App: React.FC = () => {
       <main className="min-h-screen bg-ground text-ink">
         {/* Hero Section styled exactly like Koval SEO Console */}
         <HeroSection
-          onOpenStorageModal={() => setIsStorageModalOpen(true)}
-          onOpenAiTutor={() => setIsAiDrawerOpen(true)}
+          onOpenStorageModal={() => {
+            if (!currentUser) setIsLoginModalOpen(true);
+            else setIsStorageModalOpen(true);
+          }}
+          onOpenAiTutor={() => {
+            if (!currentUser) setIsLoginModalOpen(true);
+            else setIsAiDrawerOpen(true);
+          }}
           onOpenJobRadar={() => setIsJobRadarOpen(true)}
-          onOpenMarkdownVault={() => setIsMarkdownVaultOpen(true)}
+          onOpenMarkdownVault={() => {
+            if (!currentUser) setIsLoginModalOpen(true);
+            else setIsMarkdownVaultOpen(true);
+          }}
           searchQuery={searchQuery}
           onSearchChange={setSearchQuery}
           onQuickTopicSelect={(query) => {
@@ -412,6 +459,10 @@ export const App: React.FC = () => {
               target.scrollIntoView({ behavior: 'smooth' });
             }
           }}
+          currentUser={currentUser}
+          onOpenLoginModal={() => setIsLoginModalOpen(true)}
+          onOpenAdminUsers={() => setIsAdminUsersOpen(true)}
+          onLogout={handleLogout}
         />
 
         {/* Knowledge Console Section */}
@@ -477,7 +528,10 @@ export const App: React.FC = () => {
               {/* Add New Entry Button */}
               <button
                 data-tour="new-entry"
-                onClick={() => setIsNewEntryOpen(true)}
+                onClick={() => {
+                  if (!currentUser) setIsLoginModalOpen(true);
+                  else setIsNewEntryOpen(true);
+                }}
                 className="bg-ink text-ground px-4 py-2 font-mono text-xs font-semibold hover:bg-neutral-800 transition-colors border border-ink flex items-center gap-1.5"
               >
                 <Plus className="w-3.5 h-3.5" />
@@ -565,7 +619,10 @@ export const App: React.FC = () => {
 
             {/* Button to Add New Category Dynamically */}
             <button
-              onClick={() => setIsNewCategoryOpen(true)}
+              onClick={() => {
+                if (!currentUser) setIsLoginModalOpen(true);
+                else setIsNewCategoryOpen(true);
+              }}
               className="tech-pill hover:bg-ink hover:text-ground font-bold text-ink"
               title="Add a new topic/category to the index"
             >
@@ -573,8 +630,45 @@ export const App: React.FC = () => {
             </button>
           </div>
 
-          {/* Grid of Concept & Code Cards */}
-          {loading ? (
+          {/* Protected Archive Banner for Unauthenticated Visitors */}
+          {!currentUser ? (
+            <div className="border-2 border-ink bg-ground p-8 sm:p-14 text-center max-w-3xl mx-auto shadow-brutalist my-8 animate-in fade-in duration-200">
+              <div className="w-14 h-14 border-2 border-ink mx-auto flex items-center justify-center bg-light mb-5">
+                <Lock className="w-7 h-7 text-ink" />
+              </div>
+              <div className="font-mono text-xs font-bold text-ink-quiet tracking-widest uppercase mb-1.5">
+                PRIVATE ARCHIVE // ADMIN AUTHENTICATION REQUIRED
+              </div>
+              <h2 className="text-2xl sm:text-3xl font-black font-sans text-ink uppercase tracking-tight mb-3">
+                Access Restricted to Administrator
+              </h2>
+              <p className="text-xs sm:text-sm font-sans text-ink-body max-w-xl mx-auto leading-relaxed mb-8">
+                ReCall is currently operating in Private Developer Mode. This indexed repository contains personal production notes, architectural decision records, and algorithmic solutions. Authenticate with administrator credentials to view and manage memory logs.
+              </p>
+              <div className="flex flex-wrap items-center justify-center gap-3">
+                <button
+                  onClick={() => setIsLoginModalOpen(true)}
+                  className="bg-ink text-ground hover:bg-neutral-800 border-2 border-ink px-6 py-2.5 font-mono text-xs font-bold flex items-center gap-2 transition-all hover:-translate-y-0.5 shadow-xs"
+                >
+                  <Key className="w-4 h-4" />
+                  <span>/ Login as Admin</span>
+                </button>
+                <button
+                  onClick={startProductTour}
+                  className="tech-pill text-xs px-4 py-2 flex items-center gap-1.5 hover:bg-light"
+                >
+                  <span>Explore Architecture Tour</span>
+                </button>
+              </div>
+              <div className="mt-10 pt-4 border-t border-ink-hairline flex flex-wrap items-center justify-center gap-4 font-mono text-[10px] text-ink-quiet">
+                <span>PRINCIPAL: RECALL4224</span>
+                <span>•</span>
+                <span>BCRYPT PASSWORD HASHING</span>
+                <span>•</span>
+                <span>NEON SERVERLESS PGVECTOR</span>
+              </div>
+            </div>
+          ) : loading ? (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 animate-pulse">
               {[1, 2, 3, 4, 5, 6].map((i) => (
                 <div
@@ -778,9 +872,26 @@ export const App: React.FC = () => {
           activeCategory={activeTab}
         />
 
+        {/* Modal: Admin / User Authentication */}
+        <LoginModal
+          isOpen={isLoginModalOpen}
+          onClose={() => setIsLoginModalOpen(false)}
+          onLoginSuccess={handleLoginSuccess}
+        />
+
+        {/* Drawer: Admin User Management & Audit Activity Trail */}
+        <AdminUsersDrawer
+          isOpen={isAdminUsersOpen}
+          onClose={() => setIsAdminUsersOpen(false)}
+          currentUser={currentUser}
+        />
+
         {/* Floating AI Tutor Quick Trigger Button */}
         <button
-          onClick={() => setIsAiDrawerOpen(true)}
+          onClick={() => {
+            if (!currentUser) setIsLoginModalOpen(true);
+            else setIsAiDrawerOpen(true);
+          }}
           className="fixed bottom-6 right-6 z-40 bg-ink text-ground hover:bg-neutral-800 border-2 border-ink shadow-brutalist px-3.5 py-2 font-mono text-xs font-bold flex items-center gap-2 transition-all hover:-translate-y-0.5"
           title="Open AI Tutor (Ctrl+J)"
         >
