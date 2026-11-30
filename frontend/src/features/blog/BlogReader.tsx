@@ -147,6 +147,21 @@ export const BlogReader: React.FC<BlogReaderProps> = ({
         <article className="flex-1 min-w-0 max-w-3xl">
           {/* Header Metadata */}
           <div className="mb-10 pb-8 border-b border-ink-hairline">
+            {/* Optional Cover Banner */}
+            {blog.coverImageUrl && (
+              <div className="w-full h-56 sm:h-72 rounded-xl overflow-hidden border border-ink-hairline mb-8 shadow-sm">
+                <img
+                  src={blog.coverImageUrl}
+                  alt={blog.title}
+                  className="w-full h-full object-cover"
+                  onError={(e) => {
+                    (e.target as HTMLImageElement).src =
+                      'https://images.unsplash.com/photo-1555066931-4365d14bab8c?q=80&w=1200';
+                  }}
+                />
+              </div>
+            )}
+
             <div className="flex items-center gap-2 mb-4">
               <span className="px-2 py-0.5 rounded text-[11px] font-mono uppercase bg-light text-ink border border-ink-hairline">
                 {blog.category || 'General'}
@@ -159,9 +174,19 @@ export const BlogReader: React.FC<BlogReaderProps> = ({
               ) : null}
             </div>
 
-            <h1 className="text-4xl sm:text-5xl font-extrabold tracking-tight leading-tight mb-6 text-ink">
-              {blog.title}
-            </h1>
+            <div className="flex items-start gap-3.5 mb-6">
+              {blog.icon && <span className="text-4xl select-none shrink-0 pt-1">{blog.icon}</span>}
+              <h1 className="text-4xl sm:text-5xl font-extrabold tracking-tight leading-tight text-ink flex-1">
+                {blog.title}
+              </h1>
+            </div>
+
+            {/* Document Summary Lead */}
+            {blog.summary && (
+              <p className="text-base sm:text-lg text-ink-quiet italic font-sans mb-6 leading-relaxed border-l-2 border-ink pl-4 py-1">
+                {blog.summary}
+              </p>
+            )}
 
             {/* Author Attribution and Article Details */}
             <div className="flex flex-wrap items-center gap-3 text-xs text-ink-quiet font-mono">
@@ -194,6 +219,24 @@ export const BlogReader: React.FC<BlogReaderProps> = ({
                 </span>
               </div>
             </div>
+
+            {/* Document Tags */}
+            {blog.tags && blog.tags.trim() && (
+              <div className="flex flex-wrap items-center gap-1.5 mt-4">
+                {blog.tags
+                  .split(',')
+                  .map((t) => t.trim())
+                  .filter(Boolean)
+                  .map((tag) => (
+                    <span
+                      key={tag}
+                      className="px-2 py-0.5 rounded text-[11px] font-mono bg-light text-ink-quiet border border-ink-hairline"
+                    >
+                      #{tag}
+                    </span>
+                  ))}
+              </div>
+            )}
           </div>
 
           {/* Render Blocks */}

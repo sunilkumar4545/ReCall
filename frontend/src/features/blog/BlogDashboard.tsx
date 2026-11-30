@@ -141,8 +141,10 @@ export const BlogDashboard: React.FC<BlogDashboardProps> = ({
         id: fullDoc.id,
         title: fullDoc.title,
         slug: fullDoc.slug,
+        summary: fullDoc.summary,
         author: fullDoc.author,
         coverImageUrl: fullDoc.coverImageUrl,
+        icon: fullDoc.icon || '📝',
         theme: 'dark',
         category: fullDoc.category,
         tags: fullDoc.tags,
@@ -410,13 +412,27 @@ export const BlogDashboard: React.FC<BlogDashboardProps> = ({
               <div
                 key={b.id}
                 onClick={() => handleOpenReader(b)}
-                className="group relative bg-light border border-ink-hairline hover:border-ink rounded-lg p-5 flex flex-col justify-between transition-all duration-200 hover:shadow-brutalist-sm hover:-translate-y-0.5 cursor-pointer"
+                className="group relative bg-light border border-ink-hairline hover:border-ink rounded-lg p-5 flex flex-col justify-between transition-all duration-200 hover:shadow-brutalist-sm hover:-translate-y-0.5 cursor-pointer overflow-hidden"
               >
                 <div>
+                  {/* Optional Card Cover Thumbnail */}
+                  {b.coverImageUrl && (
+                    <div className="w-full h-32 -mx-5 -mt-5 mb-4 overflow-hidden border-b border-ink-hairline">
+                      <img
+                        src={b.coverImageUrl}
+                        alt={b.title}
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                        onError={(e) => {
+                          (e.target as HTMLElement).style.display = 'none';
+                        }}
+                      />
+                    </div>
+                  )}
+
                   {/* Top Bar: Category & Savings Badge */}
                   <div className="flex items-center justify-between gap-2 mb-3">
                     <span className="px-2 py-0.5 rounded text-[10px] font-mono uppercase bg-ground text-ink border border-ink-hairline">
-                      {b.category || 'Engineering'}
+                      {b.category || 'General'}
                     </span>
                     {b.savingsPercentage && b.savingsPercentage > 0 ? (
                       <span className="flex items-center gap-1 text-[10px] font-mono text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/30">
@@ -426,17 +442,37 @@ export const BlogDashboard: React.FC<BlogDashboardProps> = ({
                     ) : null}
                   </div>
 
-                  {/* Blog Title */}
-                  <h3 className="text-lg font-bold text-ink group-hover:underline transition-all line-clamp-2 mb-2 leading-snug">
-                    {b.title}
+                  {/* Blog Title with Icon */}
+                  <h3 className="text-lg font-bold text-ink group-hover:underline transition-all line-clamp-2 mb-2 leading-snug flex items-center gap-2">
+                    {b.icon && <span className="text-xl select-none shrink-0">{b.icon}</span>}
+                    <span>{b.title}</span>
                   </h3>
 
                   {/* Summary / Excerpt */}
                   {b.summary ? (
-                    <p className="text-xs text-ink-quiet line-clamp-2 mb-4 leading-relaxed font-sans">
+                    <p className="text-xs text-ink-quiet line-clamp-2 mb-3 leading-relaxed font-sans">
                       {b.summary}
                     </p>
                   ) : null}
+
+                  {/* Tags */}
+                  {b.tags && b.tags.trim() && (
+                    <div className="flex flex-wrap gap-1 mb-2">
+                      {b.tags
+                        .split(',')
+                        .map((t) => t.trim())
+                        .filter(Boolean)
+                        .slice(0, 3)
+                        .map((tag) => (
+                          <span
+                            key={tag}
+                            className="px-1.5 py-0.5 rounded text-[9px] font-mono bg-ground text-ink-quiet border border-ink-hairline"
+                          >
+                            #{tag}
+                          </span>
+                        ))}
+                    </div>
+                  )}
                 </div>
 
                 {/* Bottom Footer: Author Attribution, Read Time, Actions */}
@@ -483,15 +519,16 @@ export const BlogDashboard: React.FC<BlogDashboardProps> = ({
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2 mb-1.5 font-mono">
                     <span className="px-2 py-0.5 rounded text-[10px] uppercase bg-ground text-ink border border-ink-hairline">
-                      {b.category || 'Engineering'}
+                      {b.category || 'General'}
                     </span>
                     <span className="text-xs text-ink-quiet">•</span>
                     <span className="text-xs text-ink font-semibold">
                       Written by @{b.author || 'Guest'}
                     </span>
                   </div>
-                  <h3 className="text-base font-bold text-ink group-hover:underline transition-all truncate">
-                    {b.title}
+                  <h3 className="text-base font-bold text-ink group-hover:underline transition-all truncate flex items-center gap-1.5">
+                    {b.icon && <span className="text-lg select-none">{b.icon}</span>}
+                    <span className="truncate">{b.title}</span>
                   </h3>
                 </div>
 

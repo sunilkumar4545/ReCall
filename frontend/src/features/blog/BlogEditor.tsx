@@ -15,6 +15,11 @@ import {
   Play,
   FileText,
   Copy,
+  Image as ImageIcon,
+  Tag,
+  AlignLeft,
+  Star,
+  X,
 } from 'lucide-react';
 import { BlogBlock, BlogDocument, BlockType } from './blogTypes';
 import { BlogSlashMenu, SlashMenuItem } from './BlogSlashMenu';
@@ -58,6 +63,17 @@ export const BlogEditor: React.FC<BlogEditorProps> = ({
   const [title, setTitle] = useState(initialBlog?.title || '');
   const [category, setCategory] = useState(initialBlog?.category || 'General');
   const [author, setAuthor] = useState(defaultAuthor);
+  const [summary, setSummary] = useState(initialBlog?.summary || '');
+  const [coverImageUrl, setCoverImageUrl] = useState(initialBlog?.coverImageUrl || '');
+  const [icon, setIcon] = useState(initialBlog?.icon || '📝');
+  const [tags, setTags] = useState(initialBlog?.tags || '');
+  const [isFavorite, setIsFavorite] = useState(initialBlog?.isFavorite || false);
+
+  const [showCoverInput, setShowCoverInput] = useState(false);
+  const [showIconPicker, setShowIconPicker] = useState(false);
+  const [showSummaryInput, setShowSummaryInput] = useState(Boolean(initialBlog?.summary));
+  const [showTagsInput, setShowTagsInput] = useState(Boolean(initialBlog?.tags));
+
   const [availableCategories, setAvailableCategories] = useState<string[]>([]);
   const [blocks, setBlocks] = useState<BlogBlock[]>(
     initialBlog?.blocks && initialBlog.blocks.length > 0
@@ -78,17 +94,34 @@ export const BlogEditor: React.FC<BlogEditorProps> = ({
       setTitle(initialBlog.title || '');
       setCategory(initialBlog.category || 'General');
       setAuthor(initialBlog.author || currentUser?.username || 'Guest');
+      setSummary(initialBlog.summary || '');
+      setCoverImageUrl(initialBlog.coverImageUrl || '');
+      setIcon(initialBlog.icon || '📝');
+      setTags(initialBlog.tags || '');
+      setIsFavorite(Boolean(initialBlog.isFavorite));
+      setShowSummaryInput(Boolean(initialBlog.summary));
+      setShowTagsInput(Boolean(initialBlog.tags));
       if (initialBlog.blocks && initialBlog.blocks.length > 0) {
         setBlocks(initialBlog.blocks);
       } else {
         setBlocks([{ id: `block-${Date.now()}`, type: 'paragraph', content: '' }]);
       }
+      setSaveStatus('saved');
     } else {
       setDocId(undefined);
       setTitle('');
       setCategory('General');
       setAuthor(currentUser?.username || 'Guest');
+      setSummary('');
+      setCoverImageUrl('');
+      setIcon('📝');
+      setTags('');
+      setIsFavorite(false);
+      setShowSummaryInput(false);
+      setShowTagsInput(false);
+      setShowCoverInput(false);
       setBlocks([{ id: `block-${Date.now()}`, type: 'paragraph', content: '' }]);
+      setSaveStatus('saved');
     }
   }, [initialBlog]);
 
@@ -107,8 +140,8 @@ export const BlogEditor: React.FC<BlogEditorProps> = ({
     };
   }, []);
 
-  // Live save & compression status
-  const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('saved');
+  // Save status: 'saved' | 'unsaved' | 'saving' | 'error' (auto-save disabled)
+  const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'unsaved' | 'error'>('saved');
   const [rawSize, setRawSize] = useState<number>(0);
   const [compressedSize, setCompressedSize] = useState<number>(0);
 
@@ -123,8 +156,6 @@ export const BlogEditor: React.FC<BlogEditorProps> = ({
 
   const blockRefs = useRef<{ [key: string]: HTMLTextAreaElement | null }>({});
   const titleInputRef = useRef<HTMLInputElement>(null);
-  const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const isInitialMount = useRef(true);
 
   // Lock body scroll and auto-focus title on mount
   useEffect(() => {
@@ -156,11 +187,16 @@ export const BlogEditor: React.FC<BlogEditorProps> = ({
     setCompressedSize(estimatedCompressed);
   }, [title, blocks]);
 
-  // Auto-save function
+  // Manual save function (Auto-save disabled - user explicit save only)
   const triggerSave = useCallback(
-    async (isManual: boolean = false) => {
+    async (isManual: boolean = true) => {
       const hasContent = title.trim() || blocks.some((b) => b.content.trim());
-      if (!hasContent) return;
+      if (!hasContent) {
+        if (isManual) {
+          toast.info('Nothing to Save', 'Please add a title or some text first');
+        }
+        return;
+      }
 
       setSaveStatus('saving');
       try {
@@ -170,16 +206,27 @@ export const BlogEditor: React.FC<BlogEditorProps> = ({
           0
         );
         const readTime = `${Math.max(1, Math.ceil(wordCount / 200))} min read`;
+        const autoSummary = summary.trim() || (
+          blocks.find((b) => b.content && b.content.trim())?.content.trim().slice(0, 160) || ''
+        );
+
+        const payload = {
+          title: title.trim() || 'Untitled Document',
+          summary: autoSummary,
+          author: author.trim() || 'Guest',
+          coverImageUrl: coverImageUrl.trim() || undefined,
+          icon: icon.trim() || '📝',
+          theme: 'dark',
+          category: category.trim() || 'General',
+          tags: tags.trim(),
+          isFavorite,
+          wordCount,
+          readTime,
+          content: contentJson,
+        };
 
         if (docId) {
-          const updated = await api.updateBlog(docId, {
-            title: title.trim() || 'Untitled Document',
-            author,
-            category,
-            wordCount,
-            readTime,
-            content: contentJson,
-          });
+          const updated = await api.updateBlog(docId, payload);
           setSaveStatus('saved');
           if (onSaved) {
             onSaved({
@@ -189,17 +236,10 @@ export const BlogEditor: React.FC<BlogEditorProps> = ({
             });
           }
           if (isManual) {
-            toast.success('Document Saved', 'Updated and compressed in Claim-Check storage');
+            toast.success('Document Saved', 'All fields and compressed blocks saved in database');
           }
         } else {
-          const created = await api.createBlog({
-            title: title.trim() || 'Untitled Document',
-            author,
-            category,
-            wordCount,
-            readTime,
-            content: contentJson,
-          });
+          const created = await api.createBlog(payload);
           setDocId(created.id);
           setSaveStatus('saved');
           if (onSaved) {
@@ -210,7 +250,7 @@ export const BlogEditor: React.FC<BlogEditorProps> = ({
             });
           }
           if (isManual) {
-            toast.success('Document Created', 'Created and compressed with GZIP Claim-Check storage');
+            toast.success('Document Created', 'Saved and compressed in PostgreSQL database');
           }
         }
       } catch (err) {
@@ -221,23 +261,20 @@ export const BlogEditor: React.FC<BlogEditorProps> = ({
         }
       }
     },
-    [docId, title, author, category, blocks, onSaved]
+    [docId, title, author, category, summary, coverImageUrl, icon, tags, isFavorite, blocks, onSaved]
   );
 
+  // Keyboard shortcut Ctrl+S / Cmd+S to save manually
   useEffect(() => {
-    if (isInitialMount.current) {
-      isInitialMount.current = false;
-      return;
-    }
-    if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
-    saveTimeoutRef.current = setTimeout(() => {
-      triggerSave(false);
-    }, 1800);
-
-    return () => {
-      if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
+    const handleGlobalSaveKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        triggerSave(true);
+      }
     };
-  }, [title, category, blocks, triggerSave]);
+    window.addEventListener('keydown', handleGlobalSaveKey);
+    return () => window.removeEventListener('keydown', handleGlobalSaveKey);
+  }, [triggerSave]);
 
   // Selection toolbar tracking
   useEffect(() => {
@@ -275,6 +312,7 @@ export const BlogEditor: React.FC<BlogEditorProps> = ({
     setBlocks((prev) =>
       prev.map((b) => (b.id === id ? { ...b, ...updates } : b))
     );
+    setSaveStatus('unsaved');
   };
 
   const addBlockAfter = (targetId: string, newType: BlockType = 'paragraph', defaultContent: string = '') => {
@@ -291,6 +329,7 @@ export const BlogEditor: React.FC<BlogEditorProps> = ({
       next.splice(idx + 1, 0, newBlock);
       return next;
     });
+    setSaveStatus('unsaved');
 
     setTimeout(() => {
       const el = blockRefs.current[newBlock.id];
@@ -309,6 +348,7 @@ export const BlogEditor: React.FC<BlogEditorProps> = ({
     const idx = blocks.findIndex((b) => b.id === id);
     const prevBlock = idx > 0 ? blocks[idx - 1] : blocks[idx + 1];
     setBlocks((prev) => prev.filter((b) => b.id !== id));
+    setSaveStatus('unsaved');
 
     if (prevBlock) {
       setTimeout(() => {
@@ -392,6 +432,16 @@ export const BlogEditor: React.FC<BlogEditorProps> = ({
     0
   );
 
+  const handleBack = () => {
+    if (saveStatus === 'unsaved') {
+      if (window.confirm('You have unsaved changes. Exit without saving?')) {
+        onBack();
+      }
+    } else {
+      onBack();
+    }
+  };
+
   return (
     <div
       data-lenis-prevent
@@ -402,7 +452,7 @@ export const BlogEditor: React.FC<BlogEditorProps> = ({
         <div className="flex items-center gap-3">
           <button
             type="button"
-            onClick={onBack}
+            onClick={handleBack}
             className="tech-pill flex items-center gap-1.5 hover:bg-ink hover:text-ground cursor-pointer transition-colors"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
@@ -417,50 +467,72 @@ export const BlogEditor: React.FC<BlogEditorProps> = ({
           </span>
         </div>
 
-        {/* Right side controls: ThemeToggle, Compression badge, Auto-save status, Save, Preview */}
+        {/* Right side controls: ThemeToggle, Star, Compression badge, Save Button, Preview */}
         <div className="flex items-center gap-2 sm:gap-3">
           {/* Universal Theme Toggle (Synchronized with main page) */}
           <ThemeToggle />
 
+          {/* Star Favorite Toggle */}
+          <button
+            type="button"
+            onClick={() => {
+              setIsFavorite(!isFavorite);
+              setSaveStatus('unsaved');
+            }}
+            className={`p-1.5 rounded border border-ink-hairline hover:bg-light transition-colors cursor-pointer ${
+              isFavorite ? 'text-amber-500 border-amber-500' : 'text-ink-quiet hover:text-ink'
+            }`}
+            title={isFavorite ? 'Starred article ⭐' : 'Star article'}
+          >
+            <Star className={`w-3.5 h-3.5 ${isFavorite ? 'fill-current' : ''}`} />
+          </button>
+
           {/* Claim-Check Compression Badge */}
           <div
-            title={`Claim-Check Storage: Raw ${rawSize} B compressed to ~${compressedSize} B via GZIP`}
+            title={`Database GZIP Storage: Raw ${rawSize} B compressed to ~${compressedSize} B via GZIP`}
             className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-mono bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30"
           >
             <Sparkles className="w-3 h-3" />
             <span>{currentSavingsPct}% GZIP Saved</span>
           </div>
 
-          {/* Auto-save status indicator */}
-          <div className="flex items-center gap-1.5 text-xs text-ink-quiet font-mono">
-            {saveStatus === 'saving' && (
-              <>
-                <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-500" />
-                <span className="hidden sm:inline">Saving...</span>
-              </>
-            )}
-            {saveStatus === 'saved' && (
-              <>
-                <Check className="w-3.5 h-3.5 text-emerald-500" />
-                <span className="hidden sm:inline">Saved</span>
-              </>
-            )}
-            {saveStatus === 'error' && (
-              <>
-                <AlertCircle className="w-3.5 h-3.5 text-red-500" />
-                <span className="text-red-500 hidden sm:inline">Saved Locally</span>
-              </>
-            )}
-          </div>
-
-          {/* Manual Save Button */}
+          {/* Prominent Manual Save Button with dynamic state */}
           <button
             type="button"
             onClick={() => triggerSave(true)}
-            className="p-1.5 rounded border border-ink-hairline hover:bg-light text-ink transition-colors cursor-pointer"
-            title="Save Document"
+            disabled={saveStatus === 'saving'}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold transition-all cursor-pointer shadow-sm ${
+              saveStatus === 'unsaved'
+                ? 'bg-amber-500 text-black hover:bg-amber-400 font-bold ring-2 ring-amber-400/40 animate-pulse'
+                : saveStatus === 'saving'
+                ? 'bg-light border border-ink-hairline text-ink-quiet opacity-70 cursor-wait'
+                : saveStatus === 'error'
+                ? 'bg-red-500/10 text-red-500 border border-red-500/40 hover:bg-red-500/20'
+                : 'bg-light border border-ink-hairline hover:bg-ink hover:text-ground text-ink'
+            }`}
+            title="Save Document (Ctrl+S)"
           >
-            <Save className="w-4 h-4" />
+            {saveStatus === 'saving' ? (
+              <>
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                <span>Saving...</span>
+              </>
+            ) : saveStatus === 'unsaved' ? (
+              <>
+                <Save className="w-3.5 h-3.5" />
+                <span>Save *</span>
+              </>
+            ) : saveStatus === 'error' ? (
+              <>
+                <AlertCircle className="w-3.5 h-3.5 text-red-500" />
+                <span>Retry Save</span>
+              </>
+            ) : (
+              <>
+                <Check className="w-3.5 h-3.5 text-emerald-500" />
+                <span>Saved</span>
+              </>
+            )}
           </button>
 
           {/* Full Screen Reader Preview Button */}
@@ -470,14 +542,19 @@ export const BlogEditor: React.FC<BlogEditorProps> = ({
               onPreview({
                 id: docId,
                 title: title.trim() || 'Untitled Document',
+                summary: summary.trim() || undefined,
                 author,
+                coverImageUrl: coverImageUrl.trim() || undefined,
+                icon: icon.trim() || '📝',
                 theme: 'dark',
                 category,
+                tags: tags.trim(),
+                isFavorite,
                 blocks,
                 savingsPercentage: currentSavingsPct,
                 wordCount,
                 readTime: `${Math.max(1, Math.ceil(wordCount / 200))} min read`,
-                createdAt: new Date().toISOString(),
+                createdAt: initialBlog?.createdAt || new Date().toISOString(),
                 updatedAt: new Date().toISOString(),
               })
             }
@@ -490,17 +567,193 @@ export const BlogEditor: React.FC<BlogEditorProps> = ({
       </header>
 
       {/* Editor Canvas Container - Notion Clean Workspace with Proper Margin Offset */}
-      <main className="flex-1 w-full max-w-3xl mx-auto px-12 sm:px-20 py-10">
+      <main className="flex-1 w-full max-w-3xl mx-auto px-12 sm:px-20 py-8">
+        {/* Document Cover Banner */}
+        {coverImageUrl ? (
+          <div className="relative group/cover w-full h-48 sm:h-64 rounded-xl overflow-hidden border border-ink-hairline mb-6 shadow-sm">
+            <img
+              src={coverImageUrl}
+              alt="Document Cover"
+              className="w-full h-full object-cover"
+              onError={(e) => {
+                (e.target as HTMLImageElement).src = 'https://images.unsplash.com/photo-1555066931-4365d14bab8c?q=80&w=1200';
+              }}
+            />
+            <div className="absolute top-3 right-3 opacity-0 group-hover/cover:opacity-100 transition-opacity flex items-center gap-2 bg-ground/85 backdrop-blur-sm p-1.5 rounded-md border border-ink-hairline text-xs font-mono">
+              <button
+                type="button"
+                onClick={() => setShowCoverInput(!showCoverInput)}
+                className="px-2 py-1 rounded hover:bg-light text-ink cursor-pointer"
+              >
+                Change cover
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setCoverImageUrl('');
+                  setShowCoverInput(false);
+                  setSaveStatus('unsaved');
+                }}
+                className="px-2 py-1 rounded hover:bg-red-500/10 text-red-500 cursor-pointer"
+              >
+                Remove
+              </button>
+            </div>
+          </div>
+        ) : null}
+
+        {/* Cover image input box */}
+        {showCoverInput && (
+          <div className="mb-4 p-3 rounded-lg border border-ink-hairline bg-light flex items-center gap-2">
+            <ImageIcon className="w-4 h-4 text-ink-quiet shrink-0" />
+            <input
+              type="text"
+              value={coverImageUrl}
+              onChange={(e) => {
+                setCoverImageUrl(e.target.value);
+                setSaveStatus('unsaved');
+              }}
+              placeholder="Enter cover image URL (e.g. https://images.unsplash.com/...)"
+              className="flex-1 bg-ground border border-ink-hairline rounded px-2.5 py-1 text-xs text-ink focus:outline-none font-mono"
+            />
+            <button
+              type="button"
+              onClick={() => setShowCoverInput(false)}
+              className="p-1 rounded text-ink-quiet hover:text-ink cursor-pointer"
+            >
+              <Check className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+
+        {/* Notion Quick Action Controls */}
+        <div className="flex items-center gap-3 mb-2 text-xs font-mono text-ink-quiet opacity-80 hover:opacity-100 transition-opacity">
+          {!coverImageUrl && !showCoverInput && (
+            <button
+              type="button"
+              onClick={() => setShowCoverInput(true)}
+              className="hover:text-ink flex items-center gap-1 cursor-pointer"
+            >
+              <ImageIcon className="w-3.5 h-3.5" />
+              <span>Add cover</span>
+            </button>
+          )}
+          {!showSummaryInput && (
+            <button
+              type="button"
+              onClick={() => setShowSummaryInput(true)}
+              className="hover:text-ink flex items-center gap-1 cursor-pointer"
+            >
+              <AlignLeft className="w-3.5 h-3.5" />
+              <span>Add summary</span>
+            </button>
+          )}
+          {!showTagsInput && (
+            <button
+              type="button"
+              onClick={() => setShowTagsInput(true)}
+              className="hover:text-ink flex items-center gap-1 cursor-pointer"
+            >
+              <Tag className="w-3.5 h-3.5" />
+              <span>Add tags</span>
+            </button>
+          )}
+        </div>
+
+        {/* Document Icon Picker */}
+        <div className="relative mb-3 inline-block">
+          <button
+            type="button"
+            onClick={() => setShowIconPicker(!showIconPicker)}
+            className="text-4xl hover:scale-110 transition-transform cursor-pointer p-1 rounded hover:bg-light"
+            title="Click to change document icon"
+          >
+            {icon || '📝'}
+          </button>
+          {showIconPicker && (
+            <div className="absolute left-0 top-full mt-2 z-30 p-2.5 rounded-lg border border-ink-hairline bg-ground shadow-xl flex items-center gap-2">
+              {['📝', '🚀', '💡', '💻', '🧠', '⚡', '⚙️', '📚', '🌐', '🔒', '🔥', '📊'].map((emo) => (
+                <button
+                  key={emo}
+                  type="button"
+                  onClick={() => {
+                    setIcon(emo);
+                    setShowIconPicker(false);
+                    setSaveStatus('unsaved');
+                  }}
+                  className="text-xl p-1.5 rounded hover:bg-light cursor-pointer transition-transform hover:scale-125"
+                >
+                  {emo}
+                </button>
+              ))}
+              <input
+                type="text"
+                value={icon}
+                onChange={(e) => {
+                  setIcon(e.target.value);
+                  setSaveStatus('unsaved');
+                }}
+                placeholder="Emoji"
+                maxLength={4}
+                className="w-12 bg-light border border-ink-hairline rounded px-1.5 py-0.5 text-center text-sm text-ink focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => setShowIconPicker(false)}
+                className="p-1 rounded text-ink-quiet hover:text-ink cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+        </div>
+
         {/* Document Header & Title */}
-        <div className="mb-8">
+        <div className="mb-6">
           <input
             ref={titleInputRef}
             type="text"
             value={title}
-            onChange={(e) => setTitle(e.target.value)}
+            onChange={(e) => {
+              setTitle(e.target.value);
+              setSaveStatus('unsaved');
+            }}
             placeholder="Scaling your ambitions"
             className="w-full text-4xl sm:text-5xl font-extrabold tracking-tight bg-transparent text-ink focus:outline-none border-none placeholder:text-ink-quiet/50 mb-3"
           />
+
+          {/* Document Summary Input */}
+          {(showSummaryInput || summary) && (
+            <div className="mb-3">
+              <textarea
+                rows={2}
+                value={summary}
+                onChange={(e) => {
+                  setSummary(e.target.value);
+                  setSaveStatus('unsaved');
+                }}
+                placeholder="Add a brief summary or takeaway for this technical article..."
+                className="w-full bg-light/40 border border-ink-hairline rounded-md p-2.5 text-xs text-ink focus:outline-none focus:border-ink placeholder:text-ink-quiet/50 resize-none font-sans"
+              />
+            </div>
+          )}
+
+          {/* Document Tags Input */}
+          {(showTagsInput || tags) && (
+            <div className="mb-3 flex items-center gap-2 text-xs font-mono">
+              <Tag className="w-3.5 h-3.5 text-ink-quiet shrink-0" />
+              <input
+                type="text"
+                value={tags}
+                onChange={(e) => {
+                  setTags(e.target.value);
+                  setSaveStatus('unsaved');
+                }}
+                placeholder="Tags (comma-separated, e.g. spring-boot, dsa, architecture)"
+                className="flex-1 bg-light/40 border border-ink-hairline rounded px-2.5 py-1 text-xs text-ink focus:outline-none focus:border-ink placeholder:text-ink-quiet/50 font-mono"
+              />
+            </div>
+          )}
 
           <div className="flex flex-wrap items-center gap-3 text-xs text-ink-quiet font-mono">
             <div className="flex items-center gap-1.5">
@@ -513,7 +766,10 @@ export const BlogEditor: React.FC<BlogEditorProps> = ({
                 type="text"
                 list="blog-categories-datalist"
                 value={category}
-                onChange={(e) => setCategory(e.target.value)}
+                onChange={(e) => {
+                  setCategory(e.target.value);
+                  setSaveStatus('unsaved');
+                }}
                 placeholder="Category"
                 className="bg-light/60 border border-ink-hairline rounded px-2.5 py-0.5 text-xs text-ink focus:outline-none focus:border-ink w-36 font-sans transition-colors placeholder:text-ink-quiet/50"
               />
