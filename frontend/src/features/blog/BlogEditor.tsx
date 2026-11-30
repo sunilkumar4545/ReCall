@@ -20,6 +20,7 @@ import {
   AlignLeft,
   Star,
   X,
+  Lock,
 } from 'lucide-react';
 import { BlogBlock, BlogDocument, BlockType } from './blogTypes';
 import { BlogSlashMenu, SlashMenuItem } from './BlogSlashMenu';
@@ -34,6 +35,7 @@ interface BlogEditorProps {
   onBack: () => void;
   onPreview: (doc: BlogDocument) => void;
   onSaved?: (doc: BlogDocument) => void;
+  onRequireLogin?: () => void;
 }
 
 const SUPPORTED_LANGUAGES = [
@@ -55,6 +57,7 @@ export const BlogEditor: React.FC<BlogEditorProps> = ({
   onBack,
   onPreview,
   onSaved,
+  onRequireLogin,
 }) => {
   const currentUser = authApi.getStoredUser();
   const defaultAuthor = initialBlog?.author || currentUser?.username || 'Guest';
@@ -190,6 +193,15 @@ export const BlogEditor: React.FC<BlogEditorProps> = ({
   // Manual save function (Auto-save disabled - user explicit save only)
   const triggerSave = useCallback(
     async (isManual: boolean = true) => {
+      if (!currentUser && !authApi.isAuthenticated()) {
+        if (isManual) {
+          toast.warning('Authentication Required', 'Please log in to save or publish blogs.');
+          if (onRequireLogin) onRequireLogin();
+        }
+        setSaveStatus('unsaved');
+        return;
+      }
+
       const hasContent = title.trim() || blocks.some((b) => b.content.trim());
       if (!hasContent) {
         if (isManual) {
@@ -471,6 +483,19 @@ export const BlogEditor: React.FC<BlogEditorProps> = ({
         <div className="flex items-center gap-2 sm:gap-3">
           {/* Universal Theme Toggle (Synchronized with main page) */}
           <ThemeToggle />
+
+          {/* Guest / Not Logged In Warning Pill */}
+          {!currentUser && !authApi.isAuthenticated() && (
+            <button
+              type="button"
+              onClick={onRequireLogin}
+              className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-amber-500/10 border border-amber-500/40 text-amber-600 dark:text-amber-400 text-xs font-mono font-medium hover:bg-amber-500/20 transition-colors cursor-pointer"
+              title="Click to log in"
+            >
+              <Lock className="w-3 h-3" />
+              <span>Login to Save</span>
+            </button>
+          )}
 
           {/* Star Favorite Toggle */}
           <button

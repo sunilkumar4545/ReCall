@@ -10,6 +10,7 @@ import { ThemeToggle } from '@/components/common/ThemeToggle';
 import { MultiCodeViewer } from '@/components/common/MultiCodeViewer';
 import { ProblemBlocksEditor } from '@/components/common/ProblemBlocksEditor';
 import { parseCodeBlocks, serializeCodeBlocks } from '@/utils/codeBlockUtils';
+import { toast } from '@/components/common/Toast';
 
 interface CategoryWorkspaceProps {
   category: Category;
@@ -95,6 +96,10 @@ export const CategoryWorkspace: React.FC<CategoryWorkspaceProps> = ({
 
   // Start new topic creation with a temporary ID prefixed with "new-"
   const handleCreateNewTopic = async () => {
+    if (!currentUser && !authApi.isAuthenticated()) {
+      toast.warning('Authentication Required', 'Please log in to create or edit topics.');
+      return;
+    }
     const tempId = `new-${Date.now()}`;
     const newTopic: TopicContent = {
       id: tempId,
@@ -118,6 +123,10 @@ export const CategoryWorkspace: React.FC<CategoryWorkspaceProps> = ({
   // Save changes
   const handleSaveDraft = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!currentUser && !authApi.isAuthenticated()) {
+      toast.warning('Authentication Required', 'Please log in to save topic changes.');
+      return;
+    }
     if (!currentTopic) return;
 
     const embedUrl = convertToYouTubeEmbed(draftYoutube);

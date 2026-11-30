@@ -26,6 +26,7 @@ interface BlogDashboardProps {
   onClose: () => void;
   isAdmin?: boolean;
   initialMode?: 'dashboard' | 'editor';
+  onRequireLogin?: () => void;
 }
 
 export const BlogDashboard: React.FC<BlogDashboardProps> = ({
@@ -33,6 +34,7 @@ export const BlogDashboard: React.FC<BlogDashboardProps> = ({
   onClose,
   isAdmin = true,
   initialMode = 'dashboard',
+  onRequireLogin,
 }) => {
   const currentUser = authApi.getStoredUser();
 
@@ -167,18 +169,33 @@ export const BlogDashboard: React.FC<BlogDashboardProps> = ({
 
   // Open editor for a new blank canvas
   const handleNewBlog = () => {
+    if (!currentUser && !authApi.isAuthenticated()) {
+      toast.warning('Authentication Required', 'Please log in to write articles.');
+      if (onRequireLogin) onRequireLogin();
+      return;
+    }
     setSelectedBlog(null);
     setCurrentView('editor');
   };
 
   // Open editor for an existing blog
   const handleEditBlog = (blog: BlogDocument) => {
+    if (!currentUser && !authApi.isAuthenticated()) {
+      toast.warning('Authentication Required', 'Please log in to edit articles.');
+      if (onRequireLogin) onRequireLogin();
+      return;
+    }
     setSelectedBlog(blog);
     setCurrentView('editor');
   };
 
   const handleDeleteBlog = async (e: React.MouseEvent, id: number) => {
     e.stopPropagation();
+    if (!currentUser && !authApi.isAuthenticated()) {
+      toast.warning('Authentication Required', 'Please log in to delete articles.');
+      if (onRequireLogin) onRequireLogin();
+      return;
+    }
     if (!window.confirm('Are you sure you want to delete this blog? The compressed blob will be removed.')) return;
     try {
       await api.deleteBlog(id);
@@ -191,6 +208,11 @@ export const BlogDashboard: React.FC<BlogDashboardProps> = ({
   };
 
   const handleToggleFavorite = async (id: number) => {
+    if (!currentUser && !authApi.isAuthenticated()) {
+      toast.warning('Authentication Required', 'Please log in to star articles.');
+      if (onRequireLogin) onRequireLogin();
+      return;
+    }
     try {
       const res = await api.toggleFavoriteBlog(id);
       setBlogs((prev) =>
@@ -218,6 +240,7 @@ export const BlogDashboard: React.FC<BlogDashboardProps> = ({
         onSaved={(doc) => {
           setSelectedBlog(doc);
         }}
+        onRequireLogin={onRequireLogin}
       />
     );
   }
@@ -232,6 +255,7 @@ export const BlogDashboard: React.FC<BlogDashboardProps> = ({
         }}
         onEdit={handleEditBlog}
         onToggleFavorite={handleToggleFavorite}
+        onRequireLogin={onRequireLogin}
       />
     );
   }

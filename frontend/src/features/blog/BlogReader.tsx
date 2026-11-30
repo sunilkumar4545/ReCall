@@ -16,12 +16,14 @@ import {
 import { BlogDocument } from './blogTypes';
 import { ThemeToggle } from '@/components/common/ThemeToggle';
 import { toast } from '@/components/common/Toast';
+import { authApi } from '@/services/authApi';
 
 interface BlogReaderProps {
   blog: BlogDocument;
   onBack: () => void;
   onEdit: (blog: BlogDocument) => void;
   onToggleFavorite?: (id: number) => void;
+  onRequireLogin?: () => void;
 }
 
 export const BlogReader: React.FC<BlogReaderProps> = ({
@@ -29,6 +31,7 @@ export const BlogReader: React.FC<BlogReaderProps> = ({
   onBack,
   onEdit,
   onToggleFavorite,
+  onRequireLogin,
 }) => {
   const [copiedCodeId, setCopiedCodeId] = useState<string | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
@@ -107,6 +110,11 @@ export const BlogReader: React.FC<BlogReaderProps> = ({
             <button
               type="button"
               onClick={() => {
+                if (!authApi.isAuthenticated()) {
+                  toast.warning('Authentication Required', 'Please log in to star articles.');
+                  if (onRequireLogin) onRequireLogin();
+                  return;
+                }
                 setIsFavorite(!isFavorite);
                 onToggleFavorite(blog.id!);
               }}
@@ -132,7 +140,14 @@ export const BlogReader: React.FC<BlogReaderProps> = ({
           {/* Edit Blog Button */}
           <button
             type="button"
-            onClick={() => onEdit(blog)}
+            onClick={() => {
+              if (!authApi.isAuthenticated()) {
+                toast.warning('Authentication Required', 'Please log in to edit this article.');
+                if (onRequireLogin) onRequireLogin();
+                return;
+              }
+              onEdit(blog);
+            }}
             className="flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold bg-ink text-ground hover:bg-neutral-800 transition-all shadow-sm cursor-pointer"
           >
             <Edit3 className="w-3.5 h-3.5" />

@@ -46,6 +46,13 @@ apiClient.interceptors.request.use((config) => {
 apiClient.interceptors.response.use(
   (response) => response,
   async (error) => {
+    // If request returned 401 Unauthorized, notify application to prompt login
+    if (error.response?.status === 401) {
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('recall:auth_required'));
+      }
+    }
+
     const config = error?.config;
     if (
       config &&

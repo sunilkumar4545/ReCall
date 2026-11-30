@@ -220,8 +220,23 @@ export const App: React.FC = () => {
     return acc;
   }, {});
 
+  // Global listener for 401 Unauthorized API responses
+  useEffect(() => {
+    const handleAuthRequired = () => {
+      setIsLoginModalOpen(true);
+      toast.warning('Authentication Required', 'Please log in to perform this operation.');
+    };
+    window.addEventListener('recall:auth_required', handleAuthRequired);
+    return () => window.removeEventListener('recall:auth_required', handleAuthRequired);
+  }, []);
+
   // Handle adding new category -> persists to Neon PostgreSQL
   const handleAddCategory = async (name: string, slug: string) => {
+    if (!currentUser) {
+      setIsLoginModalOpen(true);
+      toast.warning('Authentication Required', 'Please log in to add categories.');
+      return;
+    }
     try {
       const created = await api.createCategory({ name, slug });
       const newCat: Category = {
@@ -243,6 +258,11 @@ export const App: React.FC = () => {
 
   // Handle creating new entry -> persists to Neon PostgreSQL
   const handleCreateEntry = async (newEntryData: Omit<RecallEntry, 'id' | 'createdAt'>) => {
+    if (!currentUser) {
+      setIsLoginModalOpen(true);
+      toast.warning('Authentication Required', 'Please log in to create entries.');
+      return;
+    }
     try {
       // Resolve to clean slug whether ID or slug was provided
       const targetCat = categories.find(
@@ -278,6 +298,11 @@ export const App: React.FC = () => {
 
   // Handle saving or updating a topic in the Category Workspace
   const handleSaveTopic = async (topicData: TopicContent): Promise<TopicContent | undefined> => {
+    if (!currentUser) {
+      setIsLoginModalOpen(true);
+      toast.warning('Authentication Required', 'Please log in to save topic changes.');
+      return undefined;
+    }
     try {
       const isExisting = entries.some((e) => e.id === topicData.id && !e.id.startsWith('new-'));
 
@@ -341,6 +366,11 @@ export const App: React.FC = () => {
 
   // Handle deleting a topic in Category Workspace -> persists to Neon PostgreSQL
   const handleDeleteTopic = async (topicId: string) => {
+    if (!currentUser) {
+      setIsLoginModalOpen(true);
+      toast.warning('Authentication Required', 'Please log in to delete topics.');
+      return;
+    }
     try {
       if (!topicId.startsWith('new-')) {
         await api.deleteEntry(topicId);
@@ -362,6 +392,11 @@ export const App: React.FC = () => {
 
   // Handle confirming delete of entry or category
   const handleConfirmDelete = async () => {
+    if (!currentUser) {
+      setIsLoginModalOpen(true);
+      toast.warning('Authentication Required', 'Please log in to delete items.');
+      return;
+    }
     if (entryToDelete) {
       const targetId = entryToDelete.id;
       const targetTitle = entryToDelete.title;
@@ -579,6 +614,11 @@ export const App: React.FC = () => {
               {/* Write Notion Blog Button */}
               <button
                 onClick={() => {
+                  if (!currentUser) {
+                    setIsLoginModalOpen(true);
+                    toast.warning('Authentication Required', 'Please log in to write and publish blogs.');
+                    return;
+                  }
                   setBlogInitialMode('editor');
                   setIsBlogOpen(true);
                 }}
@@ -938,6 +978,7 @@ export const App: React.FC = () => {
           initialMode={blogInitialMode}
           onClose={() => setIsBlogOpen(false)}
           isAdmin={currentUser?.role === 'ROLE_ADMIN'}
+          onRequireLogin={() => setIsLoginModalOpen(true)}
         />
 
         {/* Interactive Companion / Page Mascot */}

@@ -86,22 +86,24 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/api/ai/tokens").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/ai/chat").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/blogs", "/api/blogs/**").permitAll()
-                .requestMatchers(HttpMethod.POST, "/api/blogs", "/api/blogs/**").permitAll()
-                .requestMatchers(HttpMethod.PUT, "/api/blogs", "/api/blogs/**").permitAll()
-                .requestMatchers(HttpMethod.PATCH, "/api/blogs", "/api/blogs/**").permitAll()
 
                 // Admin Only: User Management, DB Backups & Local Vault GitOps
                 .requestMatchers("/api/admin/**").hasAuthority("ROLE_ADMIN")
                 .requestMatchers("/api/backup/**").hasAuthority("ROLE_ADMIN")
                 .requestMatchers("/api/local-vault/**").hasAuthority("ROLE_ADMIN")
 
-                // All Mutating API operations (Create/Update/Delete entries & categories & blogs) require authentication
+                // All Mutating API operations (Create/Update/Delete blogs, entries & categories) strictly require authentication
+                .requestMatchers(HttpMethod.POST, "/api/blogs", "/api/blogs/**").authenticated()
+                .requestMatchers(HttpMethod.PUT, "/api/blogs", "/api/blogs/**").authenticated()
+                .requestMatchers(HttpMethod.PATCH, "/api/blogs", "/api/blogs/**").authenticated()
+                .requestMatchers(HttpMethod.DELETE, "/api/blogs", "/api/blogs/**").authenticated()
+
                 .requestMatchers(HttpMethod.POST, "/api/entries/**").authenticated()
                 .requestMatchers(HttpMethod.PUT, "/api/entries/**").authenticated()
                 .requestMatchers(HttpMethod.DELETE, "/api/entries/**").authenticated()
+
                 .requestMatchers(HttpMethod.POST, "/api/categories/**").authenticated()
                 .requestMatchers(HttpMethod.DELETE, "/api/categories/**").authenticated()
-                .requestMatchers(HttpMethod.DELETE, "/api/blogs", "/api/blogs/**").authenticated()
                 .requestMatchers("/api/**").authenticated()
 
                 .anyRequest().authenticated()
