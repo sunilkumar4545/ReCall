@@ -58,7 +58,7 @@ export const CategoryWorkspace: React.FC<CategoryWorkspaceProps> = ({
   const canModify = (t?: TopicContent | null) => {
     if (!t || !currentUser) return false;
     if (isAdmin) return true;
-    return Boolean(t.createdBy && t.createdBy.toLowerCase() === currentUser.username.toLowerCase());
+    return Boolean(t.createdBy?.toLowerCase() === currentUser.username.toLowerCase());
   };
 
   // Editable draft state

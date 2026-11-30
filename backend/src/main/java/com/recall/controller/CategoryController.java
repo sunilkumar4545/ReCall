@@ -88,7 +88,7 @@ public class CategoryController {
     }
 
     private boolean checkIsAdmin(Authentication authentication) {
-        if (authentication == null) return true; // Default fallback for local testing if unauthenticated
+        if (authentication == null || authentication.getAuthorities() == null) return true;
         return authentication.getAuthorities().stream()
                 .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
     }

@@ -28,7 +28,7 @@ export const BlogReaderModal: React.FC<BlogReaderModalProps> = ({
   if (!entry) return null;
 
   const currentUser = authApi.getStoredUser();
-  const isOwner = Boolean(currentUser && entry.createdBy && entry.createdBy.toLowerCase() === currentUser.username.toLowerCase());
+  const isOwner = Boolean(currentUser && entry.createdBy?.toLowerCase() === currentUser.username.toLowerCase());
   const canDelete = Boolean(currentUser && (currentUser.role === 'ROLE_ADMIN' || isOwner));
 
   return (

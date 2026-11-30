@@ -9,7 +9,7 @@ export interface AuthUser {
   username: string;
   name: string;
   email?: string;
-  role: 'ROLE_ADMIN' | 'ROLE_USER' | string;
+  role: 'ROLE_ADMIN' | 'ROLE_USER' | (string & {});
   status?: string;
   createdBy?: string;
   lastLoginAt?: string;

@@ -58,7 +58,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
               <span>RECALL AUTH</span>
             </span>
             <span className="font-mono text-xs font-bold text-ink uppercase">
-              // ADMIN LOGIN
+              {"// ADMIN LOGIN"}
             </span>
           </div>
           <button
@@ -97,28 +97,29 @@ export const LoginModal: React.FC<LoginModalProps> = ({
         {/* Form */}
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="block font-mono text-[11px] font-bold text-ink uppercase mb-1.5">
+            <label htmlFor="login-username" className="block font-mono text-[11px] font-bold text-ink uppercase mb-1.5">
               Admin Username
             </label>
             <div className="relative">
               <input
+                id="login-username"
                 type="text"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 placeholder="Recall4224"
                 className="w-full bg-ground border border-ink px-3 py-2 text-xs font-mono text-ink focus:outline-none focus:ring-1 focus:ring-ink"
                 required
-                autoFocus
               />
             </div>
           </div>
 
           <div>
-            <label className="block font-mono text-[11px] font-bold text-ink uppercase mb-1.5">
+            <label htmlFor="login-password" className="block font-mono text-[11px] font-bold text-ink uppercase mb-1.5">
               Password
             </label>
             <div className="relative">
               <input
+                id="login-password"
                 type={showPassword ? 'text' : 'password'}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}

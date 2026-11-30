@@ -583,7 +583,7 @@ export const App: React.FC = () => {
             {categories.map((cat) => {
               const isActive = activeTab === cat.slug;
               const count = categoryTopicCounts[cat.slug] || 0;
-              const isCatOwner = Boolean(currentUser && cat.createdBy && cat.createdBy.toLowerCase() === currentUser.username.toLowerCase());
+              const isCatOwner = Boolean(currentUser && cat.createdBy?.toLowerCase() === currentUser.username.toLowerCase());
               const isAdmin = currentUser?.role === 'ROLE_ADMIN';
               const canDelete = cat.slug !== 'all' && (isAdmin || isCatOwner);
 
@@ -717,7 +717,7 @@ export const App: React.FC = () => {
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
               {filteredEntries.map((entry) => {
                 const topicCount = categoryTopicCounts[entry.categoryId] || 0;
-                const isEntryOwner = Boolean(currentUser && entry.createdBy && entry.createdBy.toLowerCase() === currentUser.username.toLowerCase());
+                const isEntryOwner = Boolean(currentUser && entry.createdBy?.toLowerCase() === currentUser.username.toLowerCase());
                 const canDeleteEntry = Boolean(currentUser && (currentUser.role === 'ROLE_ADMIN' || isEntryOwner));
 
                 return (

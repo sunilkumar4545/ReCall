@@ -135,39 +135,11 @@ public class CategoryServiceImpl implements CategoryService {
     public void deleteCategoryBySlug(String slug, String username, boolean isAdmin) {
         log.info("Deleting category with slug: '{}', requestedBy={}, isAdmin={}", slug, username, isAdmin);
         CategoryEntity entity = categoryRepository.findBySlug(slug).orElse(null);
-        if (entity == null) {
+        if (entity != null) {
+            deleteCategory(entity.getId(), username, isAdmin);
+        } else {
             log.warn("Category with slug '{}' not found or already deleted", slug);
-            return;
         }
-
-        // Ownership verification
-        if (!isAdmin && (entity.getCreatedBy() == null || !entity.getCreatedBy().equalsIgnoreCase(username))) {
-            throw new BadRequestException("Access denied: You can only delete categories you created.");
-        }
-
-        // Clean up Claim-Check blobs from Backblaze B2 for all entries in this category
-        if (entity.getEntries() != null) {
-            for (RecallEntryEntity entry : entity.getEntries()) {
-                if (entry.getContentKey() != null) {
-                    claimCheckManager.deleteContent(entry.getContentKey());
-                }
-            }
-        }
-
-        categoryRepository.delete(entity);
-
-        try {
-            authService.logActivity(
-                    username != null ? username : "Recall4224",
-                    "DELETE_CATEGORY",
-                    "Deleted category '" + entity.getName() + "' (slug: " + slug + ")",
-                    null
-            );
-        } catch (Exception e) {
-            log.warn("Failed to record activity log for category slug deletion: {}", e.getMessage());
-        }
-
-        log.info("Successfully deleted category with slug: '{}'", slug);
     }
 
     private CategoryResponse mapToResponse(CategoryEntity entity) {
