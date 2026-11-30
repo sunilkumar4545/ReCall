@@ -13,6 +13,7 @@ public class CreateBlogRequest {
     private String title;
     private String slug;
     private String summary;
+    private String author;
     private String coverImageUrl;
     private String icon;
     private String theme;

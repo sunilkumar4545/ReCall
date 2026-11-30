@@ -194,6 +194,7 @@ export interface CreateBlogPayload {
   title: string;
   slug?: string;
   summary?: string;
+  author?: string;
   coverImageUrl?: string;
   icon?: string;
   theme?: string;
@@ -208,6 +209,7 @@ export interface CreateBlogPayload {
 export interface UpdateBlogPayload {
   title?: string;
   summary?: string;
+  author?: string;
   coverImageUrl?: string;
   icon?: string;
   theme?: string;

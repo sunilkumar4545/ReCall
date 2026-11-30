@@ -12,6 +12,7 @@ import lombok.NoArgsConstructor;
 public class UpdateBlogRequest {
     private String title;
     private String summary;
+    private String author;
     private String coverImageUrl;
     private String icon;
     private String theme;

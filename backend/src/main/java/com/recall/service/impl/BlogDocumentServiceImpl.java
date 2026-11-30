@@ -82,7 +82,9 @@ public class BlogDocumentServiceImpl implements BlogDocumentService {
                 : "Untitled";
 
         String cleanSlug = generateSlug(cleanTitle);
-        String assignedAuthor = (author != null && !author.isBlank()) ? author.trim() : "Recall4224";
+        String assignedAuthor = (author != null && !author.isBlank() && !"anonymousUser".equalsIgnoreCase(author))
+                ? author.trim()
+                : (request.getAuthor() != null && !request.getAuthor().isBlank() ? request.getAuthor().trim() : "Guest");
 
         int wordCount = request.getWordCount() != null ? request.getWordCount() : estimateWordCount(request.getContent());
         String readTime = calculateReadTime(wordCount);
@@ -216,6 +218,9 @@ public class BlogDocumentServiceImpl implements BlogDocumentService {
 
     private void verifyOwnershipOrAdmin(BlogDocumentEntity entity, String username, boolean isAdmin) {
         if (isAdmin) return;
+        if ("Guest".equalsIgnoreCase(entity.getAuthor()) || "Anonymous".equalsIgnoreCase(entity.getAuthor())) {
+            return;
+        }
         if (username != null && entity.getAuthor() != null &&
             username.trim().equalsIgnoreCase(entity.getAuthor().trim())) {
             return;

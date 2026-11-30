@@ -67,7 +67,7 @@ public class BlogDocumentController {
             @Valid @RequestBody CreateBlogRequest request,
             Authentication authentication
     ) {
-        String username = extractUsername(authentication);
+        String username = extractUsername(authentication, request.getAuthor());
         BlogDocumentResponse created = blogService.createBlog(request, username);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.success(created, "Blog document created successfully"));
@@ -80,7 +80,7 @@ public class BlogDocumentController {
             @Valid @RequestBody UpdateBlogRequest request,
             Authentication authentication
     ) {
-        String username = extractUsername(authentication);
+        String username = extractUsername(authentication, request.getAuthor());
         boolean isAdmin = checkIsAdmin(authentication);
         BlogDocumentResponse updated = blogService.updateBlog(id, request, username, isAdmin);
         return ResponseEntity.ok(ApiResponse.success(updated, "Blog document saved"));
@@ -92,7 +92,7 @@ public class BlogDocumentController {
             @PathVariable Long id,
             Authentication authentication
     ) {
-        String username = extractUsername(authentication);
+        String username = extractUsername(authentication, null);
         boolean isAdmin = checkIsAdmin(authentication);
         blogService.deleteBlog(id, username, isAdmin);
         return ResponseEntity.ok(ApiResponse.success(null, "Blog document removed"));
@@ -104,17 +104,20 @@ public class BlogDocumentController {
             @PathVariable Long id,
             Authentication authentication
     ) {
-        String username = extractUsername(authentication);
+        String username = extractUsername(authentication, null);
         boolean isAdmin = checkIsAdmin(authentication);
         BlogDocumentResponse updated = blogService.toggleFavorite(id, username, isAdmin);
         return ResponseEntity.ok(ApiResponse.success(updated, "Favorite updated"));
     }
 
-    private String extractUsername(Authentication authentication) {
+    private String extractUsername(Authentication authentication, String fallbackAuthor) {
         if (authentication != null && authentication.isAuthenticated() && !"anonymousUser".equals(authentication.getName())) {
             return authentication.getName();
         }
-        return "Recall4224";
+        if (fallbackAuthor != null && !fallbackAuthor.isBlank()) {
+            return fallbackAuthor.trim();
+        }
+        return "Guest";
     }
 
     private boolean checkIsAdmin(Authentication authentication) {

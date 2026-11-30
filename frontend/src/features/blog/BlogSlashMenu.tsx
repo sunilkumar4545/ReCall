@@ -273,29 +273,29 @@ export const BlogSlashMenu: React.FC<BlogSlashMenuProps> = ({
         left: `${Math.min(position.left, window.innerWidth - 340)}px`,
         zIndex: 9999,
       }}
-      className="w-80 max-h-96 overflow-y-auto bg-[#141414] text-neutral-200 border border-neutral-700/80 rounded-xl shadow-2xl p-2 font-sans backdrop-blur-md animate-in fade-in zoom-in-95 duration-100"
+      className="w-80 max-h-96 overflow-y-auto bg-ground text-ink border-2 border-ink shadow-brutalist p-2 font-sans backdrop-blur-md animate-in fade-in zoom-in-95 duration-100"
     >
       {/* Search Input matching screenshot /Type to search */}
-      <div className="px-2 py-1.5 mb-1.5 border-b border-neutral-800">
+      <div className="px-2 py-1.5 mb-1.5 border-b border-ink-hairline">
         <input
           ref={inputRef}
           type="text"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="/Type to search"
-          className="w-full bg-transparent text-sm text-neutral-100 placeholder-neutral-500 focus:outline-none"
+          className="w-full bg-transparent text-sm text-ink placeholder:text-ink-quiet focus:outline-none font-mono"
         />
       </div>
 
       {filteredItems.length === 0 ? (
-        <div className="py-6 text-center text-xs text-neutral-500">
+        <div className="py-6 text-center text-xs text-ink-quiet font-mono">
           No matching blocks found
         </div>
       ) : (
         <>
           {suggestedItems.length > 0 && (
             <div className="mb-2">
-              <div className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-neutral-400">
+              <div className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-ink-quiet font-mono">
                 Suggested
               </div>
               {suggestedItems.map((item) => {
@@ -307,25 +307,27 @@ export const BlogSlashMenu: React.FC<BlogSlashMenuProps> = ({
                     type="button"
                     onClick={() => onSelect(item)}
                     onMouseEnter={() => setSelectedIndex(itemIndex)}
-                    className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-left text-xs transition-colors ${
+                    className={`w-full flex items-center justify-between px-2.5 py-2 rounded text-left text-xs transition-colors cursor-pointer ${
                       isSelected
-                        ? 'bg-neutral-800 text-white'
-                        : 'text-neutral-300 hover:bg-neutral-800/60'
+                        ? 'bg-ink text-ground font-medium'
+                        : 'text-ink hover:bg-light'
                     }`}
                   >
                     <div className="flex items-center gap-2.5 truncate">
-                      <div className="p-1 rounded bg-neutral-900 border border-neutral-800 shrink-0">
+                      <div className="p-1 rounded bg-light border border-ink-hairline shrink-0">
                         {item.icon}
                       </div>
                       <div className="truncate">
-                        <div className="font-medium text-neutral-200 truncate">{item.label}</div>
+                        <div className="font-semibold truncate">{item.label}</div>
                         {item.hint && (
-                          <div className="text-[10px] text-neutral-400 truncate">{item.hint}</div>
+                          <div className={`text-[10px] truncate ${isSelected ? 'text-ground/80' : 'text-ink-quiet'}`}>
+                            {item.hint}
+                          </div>
                         )}
                       </div>
                     </div>
                     {item.badge && (
-                      <span className="text-[10px] px-1.5 py-0.5 rounded font-mono font-medium uppercase bg-cyan-950/80 text-cyan-300 border border-cyan-800/60">
+                      <span className="text-[10px] px-1.5 py-0.5 rounded font-mono font-bold uppercase bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border border-emerald-500/40">
                         {item.badge}
                       </span>
                     )}
@@ -337,7 +339,7 @@ export const BlogSlashMenu: React.FC<BlogSlashMenuProps> = ({
 
           {basicItems.length > 0 && (
             <div>
-              <div className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-neutral-400">
+              <div className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-ink-quiet font-mono">
                 Basic blocks
               </div>
               {basicItems.map((item) => {
@@ -349,22 +351,22 @@ export const BlogSlashMenu: React.FC<BlogSlashMenuProps> = ({
                     type="button"
                     onClick={() => onSelect(item)}
                     onMouseEnter={() => setSelectedIndex(itemIndex)}
-                    className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-left text-xs transition-colors ${
+                    className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded text-left text-xs transition-colors cursor-pointer ${
                       isSelected
-                        ? 'bg-neutral-800 text-white'
-                        : 'text-neutral-300 hover:bg-neutral-800/60'
+                        ? 'bg-ink text-ground font-medium'
+                        : 'text-ink hover:bg-light'
                     }`}
                   >
                     <div className="flex items-center gap-2.5 truncate">
-                      <div className="p-1 rounded bg-neutral-900 border border-neutral-800 shrink-0 text-neutral-400">
+                      <div className="p-1 rounded bg-light border border-ink-hairline shrink-0">
                         {item.icon}
                       </div>
                       <div className="truncate">
-                        <div className="font-medium text-neutral-200 truncate">{item.label}</div>
+                        <div className="font-medium truncate">{item.label}</div>
                       </div>
                     </div>
                     {item.hint && (
-                      <span className="text-[10px] text-neutral-400 font-mono">
+                      <span className={`text-[10px] font-mono ${isSelected ? 'text-ground/80' : 'text-ink-quiet'}`}>
                         {item.hint.split(' ')[0]}
                       </span>
                     )}

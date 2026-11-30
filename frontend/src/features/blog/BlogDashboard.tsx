@@ -13,10 +13,13 @@ import {
   Loader2,
   FileText,
 } from 'lucide-react';
-import { BlogDocument, BlogSummaryItem, BlogTheme } from './blogTypes';
+import { BlogDocument, BlogSummaryItem } from './blogTypes';
 import { BlogEditor } from './BlogEditor';
 import { BlogReader } from './BlogReader';
+import { ThemeToggle } from '@/components/common/ThemeToggle';
+import { toast } from '@/components/common/Toast';
 import { api, BlogDocumentResponse } from '../../services/api';
+import { authApi } from '@/services/authApi';
 
 interface BlogDashboardProps {
   isOpen: boolean;
@@ -31,9 +34,19 @@ export const BlogDashboard: React.FC<BlogDashboardProps> = ({
   isAdmin = true,
   initialMode = 'dashboard',
 }) => {
+  const currentUser = authApi.getStoredUser();
+
   // Navigation sub-views: 'dashboard' | 'editor' | 'reader'
   const [currentView, setCurrentView] = useState<'dashboard' | 'editor' | 'reader'>(initialMode);
   const [selectedBlog, setSelectedBlog] = useState<BlogDocument | null>(null);
+
+  // Blog list state
+  const [blogs, setBlogs] = useState<BlogSummaryItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState<string>('all');
+  const [onlyFavorites, setOnlyFavorites] = useState(false);
+  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
 
   useEffect(() => {
     if (isOpen) {
@@ -45,14 +58,6 @@ export const BlogDashboard: React.FC<BlogDashboardProps> = ({
       }
     }
   }, [isOpen, initialMode]);
-
-  // Blog list state
-  const [blogs, setBlogs] = useState<BlogSummaryItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState<string>('all');
-  const [onlyFavorites, setOnlyFavorites] = useState(false);
-  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
 
   const fetchBlogs = async () => {
     setLoading(true);
@@ -74,7 +79,7 @@ export const BlogDashboard: React.FC<BlogDashboardProps> = ({
         author: b.author,
         coverImageUrl: b.coverImageUrl,
         icon: b.icon,
-        theme: (b.theme as BlogTheme) || 'dark',
+        theme: 'dark',
         category: b.category,
         tags: b.tags,
         isFavorite: b.isFavorite,
@@ -127,7 +132,7 @@ export const BlogDashboard: React.FC<BlogDashboardProps> = ({
         slug: fullDoc.slug,
         author: fullDoc.author,
         coverImageUrl: fullDoc.coverImageUrl,
-        theme: (fullDoc.theme as BlogTheme) || 'dark',
+        theme: 'dark',
         category: fullDoc.category,
         tags: fullDoc.tags,
         isFavorite: fullDoc.isFavorite,
@@ -141,6 +146,7 @@ export const BlogDashboard: React.FC<BlogDashboardProps> = ({
       setCurrentView('reader');
     } catch (err) {
       console.error('Error fetching blog document:', err);
+      toast.error('Failed to Open Article', 'Could not decompress blog document');
     } finally {
       setLoading(false);
     }
@@ -164,8 +170,10 @@ export const BlogDashboard: React.FC<BlogDashboardProps> = ({
     try {
       await api.deleteBlog(id);
       setBlogs((prev) => prev.filter((b) => b.id !== id));
+      toast.delete('Blog Deleted', 'Article and compressed Claim-Check blob removed');
     } catch (err) {
       console.error('Failed to delete blog:', err);
+      toast.error('Delete Failed', 'You might not have permission to delete this article');
     }
   };
 
@@ -175,6 +183,7 @@ export const BlogDashboard: React.FC<BlogDashboardProps> = ({
       setBlogs((prev) =>
         prev.map((b) => (b.id === id ? { ...b, isFavorite: res.isFavorite } : b))
       );
+      toast.info(res.isFavorite ? 'Starred article ⭐' : 'Unstarred article');
     } catch (err) {
       console.error('Failed to toggle favorite:', err);
     }
@@ -221,6 +230,7 @@ export const BlogDashboard: React.FC<BlogDashboardProps> = ({
     'System Design',
     'DevOps & Cloud',
     'AI & Machine Learning',
+    'Productivity',
   ];
 
   const filteredBlogs = blogs.filter((b) => {
@@ -231,19 +241,19 @@ export const BlogDashboard: React.FC<BlogDashboardProps> = ({
   return (
     <div
       data-lenis-prevent
-      className="fixed inset-0 z-50 bg-[#0a0a0a] text-neutral-100 flex flex-col font-sans overflow-hidden select-text"
+      className="fixed inset-0 z-50 bg-ground text-ink flex flex-col font-sans overflow-hidden select-text transition-colors duration-200"
     >
-      {/* Top Navigation Bar */}
-      <header className="h-16 border-b border-neutral-800 bg-[#121212] px-6 flex items-center justify-between shrink-0">
+      {/* Top Navigation Bar - Shared Koval SEO Header */}
+      <header className="h-16 border-b border-ink-hairline bg-ground/90 px-6 flex items-center justify-between shrink-0 backdrop-blur-md">
         <div className="flex items-center gap-3">
-          <div className="w-8 h-8 rounded-lg bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+          <div className="w-8 h-8 rounded bg-light border border-ink-hairline flex items-center justify-center text-ink">
             <BookOpen className="w-4 h-4" />
           </div>
           <div>
-            <h1 className="text-sm font-bold tracking-wider uppercase font-mono text-neutral-200">
+            <h1 className="text-sm font-bold tracking-wider uppercase font-mono text-ink">
               ReCall / Technical Blog & Architecture
             </h1>
-            <p className="text-[11px] text-neutral-500 hidden sm:block">
+            <p className="text-[11px] text-ink-quiet hidden sm:block font-mono">
               Zero-bloat Notion canvas with Claim-Check compression
             </p>
           </div>
@@ -251,23 +261,26 @@ export const BlogDashboard: React.FC<BlogDashboardProps> = ({
 
         {/* Action Controls */}
         <div className="flex items-center gap-3">
+          {/* Universal Theme Toggle */}
+          <ThemeToggle />
+
           {/* Create New Blog Button */}
           <button
             type="button"
             onClick={handleNewBlog}
-            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-500 hover:bg-emerald-400 text-black transition-all shadow-md active:scale-95"
+            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded text-xs font-semibold bg-ink text-ground hover:bg-neutral-800 transition-all shadow-sm active:scale-95 cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             <span>+ New Blog</span>
           </button>
 
-          <div className="h-5 w-[1px] bg-neutral-800 mx-1" />
+          <div className="h-5 w-[1px] bg-ink-hairline mx-1" />
 
           {/* Close Dashboard Button */}
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg border border-neutral-800 hover:bg-neutral-800 text-neutral-400 hover:text-white transition-colors"
+            className="p-1.5 rounded border border-ink-hairline hover:bg-light text-ink transition-colors cursor-pointer"
             title="Close Blog Space"
           >
             <X className="w-5 h-5" />
@@ -282,37 +295,37 @@ export const BlogDashboard: React.FC<BlogDashboardProps> = ({
           <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
             {/* Search Input */}
             <div className="relative flex-1 max-w-md">
-              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-neutral-500" />
+              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-ink-quiet" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search articles, topics, author, tags..."
-                className="w-full pl-10 pr-4 py-2 bg-neutral-900 border border-neutral-800 rounded-xl text-xs text-neutral-200 placeholder-neutral-500 focus:outline-none focus:border-emerald-500 transition-colors"
+                className="w-full pl-10 pr-4 py-2 bg-light border border-ink-hairline rounded text-xs text-ink placeholder:text-ink-quiet focus:outline-none focus:border-ink transition-colors font-mono"
               />
             </div>
 
             {/* View Toggles & Star Filter */}
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 font-mono">
               <button
                 type="button"
                 onClick={() => setOnlyFavorites(!onlyFavorites)}
-                className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium border transition-colors ${
+                className={`flex items-center gap-1.5 px-3 py-2 rounded text-xs font-medium border transition-colors cursor-pointer ${
                   onlyFavorites
-                    ? 'bg-amber-950/40 border-amber-500/50 text-amber-300'
-                    : 'bg-neutral-900 border-neutral-800 text-neutral-400 hover:text-white'
+                    ? 'bg-amber-500/10 border-amber-500 text-amber-600 dark:text-amber-400 font-bold'
+                    : 'bg-light border-ink-hairline text-ink-quiet hover:text-ink'
                 }`}
               >
                 <Star className="w-3.5 h-3.5 fill-current" />
                 <span>Starred</span>
               </button>
 
-              <div className="flex items-center bg-neutral-900 border border-neutral-800 rounded-xl p-1">
+              <div className="flex items-center bg-light border border-ink-hairline rounded p-0.5">
                 <button
                   type="button"
                   onClick={() => setViewMode('grid')}
-                  className={`p-1.5 rounded-lg transition-colors ${
-                    viewMode === 'grid' ? 'bg-neutral-800 text-white' : 'text-neutral-500 hover:text-white'
+                  className={`p-1.5 rounded transition-colors cursor-pointer ${
+                    viewMode === 'grid' ? 'bg-ground text-ink shadow-xs' : 'text-ink-quiet hover:text-ink'
                   }`}
                   title="Grid View"
                 >
@@ -321,8 +334,8 @@ export const BlogDashboard: React.FC<BlogDashboardProps> = ({
                 <button
                   type="button"
                   onClick={() => setViewMode('list')}
-                  className={`p-1.5 rounded-lg transition-colors ${
-                    viewMode === 'list' ? 'bg-neutral-800 text-white' : 'text-neutral-500 hover:text-white'
+                  className={`p-1.5 rounded transition-colors cursor-pointer ${
+                    viewMode === 'list' ? 'bg-ground text-ink shadow-xs' : 'text-ink-quiet hover:text-ink'
                   }`}
                   title="List View"
                 >
@@ -333,16 +346,16 @@ export const BlogDashboard: React.FC<BlogDashboardProps> = ({
           </div>
 
           {/* Category Chips */}
-          <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
+          <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none font-mono">
             {categories.map((cat) => (
               <button
                 key={cat}
                 type="button"
                 onClick={() => setSelectedCategory(cat)}
-                className={`px-3 py-1 rounded-full text-xs font-medium uppercase tracking-wider whitespace-nowrap transition-colors ${
+                className={`px-3 py-1 rounded-full text-xs font-medium uppercase tracking-wider whitespace-nowrap transition-colors cursor-pointer ${
                   selectedCategory === cat
-                    ? 'bg-emerald-500 text-black font-semibold'
-                    : 'bg-neutral-900 border border-neutral-800 text-neutral-400 hover:bg-neutral-800 hover:text-neutral-200'
+                    ? 'bg-ink text-ground font-semibold shadow-xs'
+                    : 'bg-light border border-ink-hairline text-ink-quiet hover:text-ink'
                 }`}
               >
                 {cat === 'all' ? 'All Articles' : cat}
@@ -353,26 +366,26 @@ export const BlogDashboard: React.FC<BlogDashboardProps> = ({
 
         {/* Loading State */}
         {loading && (
-          <div className="py-24 flex flex-col items-center justify-center gap-3 text-neutral-500">
-            <Loader2 className="w-6 h-6 animate-spin text-emerald-500" />
-            <span className="text-xs font-mono">Loading technical archives...</span>
+          <div className="py-24 flex flex-col items-center justify-center gap-3 text-ink-quiet font-mono">
+            <Loader2 className="w-6 h-6 animate-spin text-ink" />
+            <span className="text-xs">Loading technical archives...</span>
           </div>
         )}
 
         {/* Empty State */}
         {!loading && filteredBlogs.length === 0 && (
-          <div className="py-24 text-center border border-dashed border-neutral-800 rounded-2xl p-8 bg-neutral-900/30">
-            <FileText className="w-10 h-10 text-neutral-600 mx-auto mb-3" />
-            <h3 className="text-base font-semibold text-neutral-300 mb-1">
+          <div className="py-20 text-center border-2 border-dashed border-ink-hairline rounded-lg p-8 bg-light/50">
+            <FileText className="w-10 h-10 text-ink-quiet mx-auto mb-3" />
+            <h3 className="text-base font-semibold text-ink mb-1 font-mono">
               No technical blogs found
             </h3>
-            <p className="text-xs text-neutral-500 max-w-sm mx-auto mb-6">
-              Start writing architecture notes, algorithms, system design write-ups, or code insights with Notion-style freedom.
+            <p className="text-xs text-ink-quiet max-w-sm mx-auto mb-6">
+              Write architecture notes, algorithms, system design write-ups, or code insights with Notion-style freedom.
             </p>
             <button
               type="button"
               onClick={handleNewBlog}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold bg-emerald-500 text-black hover:bg-emerald-400 transition-colors shadow-lg"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded text-xs font-semibold bg-ink text-ground hover:bg-neutral-800 transition-colors shadow-sm cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               <span>Create First Blog Document</span>
@@ -382,21 +395,21 @@ export const BlogDashboard: React.FC<BlogDashboardProps> = ({
 
         {/* Grid View */}
         {!loading && viewMode === 'grid' && filteredBlogs.length > 0 && (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
             {filteredBlogs.map((b) => (
               <div
                 key={b.id}
                 onClick={() => handleOpenReader(b)}
-                className="group relative bg-[#141416] border border-neutral-800/80 hover:border-emerald-500/50 rounded-2xl p-5 flex flex-col justify-between transition-all duration-200 hover:shadow-xl hover:-translate-y-0.5 cursor-pointer"
+                className="group relative bg-light border border-ink-hairline hover:border-ink rounded-lg p-5 flex flex-col justify-between transition-all duration-200 hover:shadow-brutalist-sm hover:-translate-y-0.5 cursor-pointer"
               >
                 <div>
                   {/* Top Bar: Category & Savings Badge */}
                   <div className="flex items-center justify-between gap-2 mb-3">
-                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono uppercase bg-neutral-900 text-neutral-400 border border-neutral-800">
+                    <span className="px-2 py-0.5 rounded text-[10px] font-mono uppercase bg-ground text-ink border border-ink-hairline">
                       {b.category || 'Engineering'}
                     </span>
                     {b.savingsPercentage && b.savingsPercentage > 0 ? (
-                      <span className="flex items-center gap-1 text-[10px] font-mono text-emerald-400 bg-emerald-950/60 px-2 py-0.5 rounded-full border border-emerald-800/60">
+                      <span className="flex items-center gap-1 text-[10px] font-mono text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/30">
                         <Sparkles className="w-2.5 h-2.5" />
                         <span>{b.savingsPercentage.toFixed(0)}% Saved</span>
                       </span>
@@ -404,36 +417,38 @@ export const BlogDashboard: React.FC<BlogDashboardProps> = ({
                   </div>
 
                   {/* Blog Title */}
-                  <h3 className="text-lg font-bold text-neutral-100 group-hover:text-emerald-400 transition-colors line-clamp-2 mb-2 leading-snug">
+                  <h3 className="text-lg font-bold text-ink group-hover:underline transition-all line-clamp-2 mb-2 leading-snug">
                     {b.title}
                   </h3>
 
                   {/* Summary / Excerpt */}
                   {b.summary ? (
-                    <p className="text-xs text-neutral-400 line-clamp-2 mb-4 leading-relaxed">
+                    <p className="text-xs text-ink-quiet line-clamp-2 mb-4 leading-relaxed font-sans">
                       {b.summary}
                     </p>
                   ) : null}
                 </div>
 
                 {/* Bottom Footer: Author Attribution, Read Time, Actions */}
-                <div className="mt-4 pt-3 border-t border-neutral-800/60 flex items-center justify-between text-xs text-neutral-500">
+                <div className="mt-4 pt-3 border-t border-ink-hairline flex items-center justify-between text-xs text-ink-quiet font-mono">
                   <div className="flex items-center gap-2 truncate">
-                    <div className="w-5 h-5 rounded-full bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400 font-bold text-[10px] shrink-0">
-                      {b.author ? b.author[0].toUpperCase() : 'R'}
+                    <div className="w-5 h-5 rounded-full bg-ink text-ground flex items-center justify-center font-bold text-[10px] shrink-0">
+                      {b.author ? b.author[0].toUpperCase() : 'G'}
                     </div>
-                    <span className="truncate font-medium text-neutral-300">@{b.author || 'Recall4224'}</span>
+                    <span className="truncate font-semibold text-ink">
+                      @{b.author || 'Guest'}
+                    </span>
                   </div>
 
                   <div className="flex items-center gap-2 shrink-0">
                     <span className="text-[11px]">{b.readTime || '2 min'}</span>
 
-                    {/* Delete button */}
-                    {isAdmin && (
+                    {/* Delete button (owner or admin) */}
+                    {(isAdmin || (currentUser && currentUser.username === b.author)) && (
                       <button
                         type="button"
                         onClick={(e) => handleDeleteBlog(e, b.id)}
-                        className="opacity-0 group-hover:opacity-100 p-1 hover:bg-red-950/60 rounded text-neutral-500 hover:text-red-400 transition-opacity"
+                        className="opacity-0 group-hover:opacity-100 p-1 hover:bg-red-500/10 rounded text-ink-quiet hover:text-red-500 transition-opacity cursor-pointer"
                         title="Delete blog"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -453,32 +468,34 @@ export const BlogDashboard: React.FC<BlogDashboardProps> = ({
               <div
                 key={b.id}
                 onClick={() => handleOpenReader(b)}
-                className="group flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 p-4 rounded-xl bg-[#141416] border border-neutral-800/80 hover:border-emerald-500/50 transition-all hover:bg-neutral-900/60 cursor-pointer"
+                className="group flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 p-4 rounded-lg bg-light border border-ink-hairline hover:border-ink transition-all hover:bg-ground hover:shadow-xs cursor-pointer"
               >
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2 mb-1.5">
-                    <span className="px-2 py-0.5 rounded text-[10px] font-mono uppercase bg-neutral-900 text-neutral-400 border border-neutral-800">
+                  <div className="flex items-center gap-2 mb-1.5 font-mono">
+                    <span className="px-2 py-0.5 rounded text-[10px] uppercase bg-ground text-ink border border-ink-hairline">
                       {b.category || 'Engineering'}
                     </span>
-                    <span className="text-xs text-neutral-500">•</span>
-                    <span className="text-xs text-neutral-400">Written by @{b.author || 'Recall4224'}</span>
+                    <span className="text-xs text-ink-quiet">•</span>
+                    <span className="text-xs text-ink font-semibold">
+                      Written by @{b.author || 'Guest'}
+                    </span>
                   </div>
-                  <h3 className="text-base font-bold text-neutral-100 group-hover:text-emerald-400 transition-colors truncate">
+                  <h3 className="text-base font-bold text-ink group-hover:underline transition-all truncate">
                     {b.title}
                   </h3>
                 </div>
 
-                <div className="flex items-center gap-4 shrink-0 text-xs text-neutral-500">
+                <div className="flex items-center gap-4 shrink-0 text-xs text-ink-quiet font-mono">
                   {b.savingsPercentage && b.savingsPercentage > 0 ? (
-                    <span className="hidden sm:inline-flex items-center gap-1 text-[11px] font-mono text-emerald-400 bg-emerald-950/60 px-2 py-0.5 rounded border border-emerald-800/60">
+                    <span className="hidden sm:inline-flex items-center gap-1 text-[11px] font-mono text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/30">
                       <Sparkles className="w-3 h-3" />
                       <span>{b.savingsPercentage.toFixed(0)}% Saved</span>
                     </span>
                   ) : null}
 
-                  <span className="text-xs font-mono">{b.readTime || '2 min'}</span>
+                  <span>{b.readTime || '2 min'}</span>
 
-                  <ArrowRight className="w-4 h-4 text-neutral-600 group-hover:text-emerald-400 transition-colors" />
+                  <ArrowRight className="w-4 h-4 text-ink-quiet group-hover:text-ink transition-colors" />
                 </div>
               </div>
             ))}
