@@ -65,13 +65,23 @@ export const BlogReader: React.FC<BlogReaderProps> = ({
     }
   };
 
+  // Lock body scroll on mount
+  React.useEffect(() => {
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, []);
+
   return (
     <div
+      data-lenis-prevent
       style={{
         backgroundColor: themeConfig.bg,
         color: themeConfig.text,
       }}
-      className="min-h-screen w-full flex flex-col font-sans transition-colors duration-200"
+      className="fixed inset-0 z-50 overflow-y-auto overscroll-contain flex flex-col font-sans transition-colors duration-200 select-text"
     >
       {/* Sticky Reader Top Bar */}
       <header

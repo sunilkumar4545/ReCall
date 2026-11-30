@@ -22,16 +22,29 @@ interface BlogDashboardProps {
   isOpen: boolean;
   onClose: () => void;
   isAdmin?: boolean;
+  initialMode?: 'dashboard' | 'editor';
 }
 
 export const BlogDashboard: React.FC<BlogDashboardProps> = ({
   isOpen,
   onClose,
   isAdmin = true,
+  initialMode = 'dashboard',
 }) => {
   // Navigation sub-views: 'dashboard' | 'editor' | 'reader'
-  const [currentView, setCurrentView] = useState<'dashboard' | 'editor' | 'reader'>('dashboard');
+  const [currentView, setCurrentView] = useState<'dashboard' | 'editor' | 'reader'>(initialMode);
   const [selectedBlog, setSelectedBlog] = useState<BlogDocument | null>(null);
+
+  useEffect(() => {
+    if (isOpen) {
+      if (initialMode === 'editor') {
+        setSelectedBlog(null);
+        setCurrentView('editor');
+      } else {
+        setCurrentView('dashboard');
+      }
+    }
+  }, [isOpen, initialMode]);
 
   // Blog list state
   const [blogs, setBlogs] = useState<BlogSummaryItem[]>([]);
@@ -86,6 +99,11 @@ export const BlogDashboard: React.FC<BlogDashboardProps> = ({
   useEffect(() => {
     if (isOpen) {
       fetchBlogs();
+      const prev = document.body.style.overflow;
+      document.body.style.overflow = 'hidden';
+      return () => {
+        document.body.style.overflow = prev;
+      };
     }
   }, [isOpen, searchQuery, onlyFavorites]);
 
@@ -211,7 +229,10 @@ export const BlogDashboard: React.FC<BlogDashboardProps> = ({
   });
 
   return (
-    <div className="fixed inset-0 z-50 bg-[#0a0a0a] text-neutral-100 flex flex-col font-sans overflow-hidden">
+    <div
+      data-lenis-prevent
+      className="fixed inset-0 z-50 bg-[#0a0a0a] text-neutral-100 flex flex-col font-sans overflow-hidden select-text"
+    >
       {/* Top Navigation Bar */}
       <header className="h-16 border-b border-neutral-800 bg-[#121212] px-6 flex items-center justify-between shrink-0">
         <div className="flex items-center gap-3">

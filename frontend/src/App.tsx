@@ -80,6 +80,7 @@ export const App: React.FC = () => {
   const [isMarkdownVaultOpen, setIsMarkdownVaultOpen] = useState(false);
   const [isCreatorModalOpen, setIsCreatorModalOpen] = useState(false);
   const [isBlogOpen, setIsBlogOpen] = useState(false);
+  const [blogInitialMode, setBlogInitialMode] = useState<'dashboard' | 'editor'>('dashboard');
 
   // Global keyboard shortcut: Ctrl+J / Cmd+J to toggle AI Tutor drawer
   useEffect(() => {
@@ -482,7 +483,10 @@ export const App: React.FC = () => {
             if (!currentUser) setIsLoginModalOpen(true);
             else setIsMarkdownVaultOpen(true);
           }}
-          onOpenBlog={() => setIsBlogOpen(true)}
+          onOpenBlog={() => {
+            setBlogInitialMode('dashboard');
+            setIsBlogOpen(true);
+          }}
           searchQuery={searchQuery}
           onSearchChange={setSearchQuery}
           onQuickTopicSelect={(query) => {
@@ -570,6 +574,19 @@ export const App: React.FC = () => {
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>+ new entry</span>
+              </button>
+
+              {/* Write Notion Blog Button */}
+              <button
+                onClick={() => {
+                  setBlogInitialMode('editor');
+                  setIsBlogOpen(true);
+                }}
+                className="bg-emerald-600 text-white px-3.5 py-2 font-mono text-xs font-semibold hover:bg-emerald-500 transition-colors border border-emerald-500 flex items-center gap-1.5 cursor-pointer shadow-sm"
+                title="Write a new Notion-style technical blog document"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>+ new blog</span>
               </button>
             </div>
           </div>
@@ -842,7 +859,10 @@ export const App: React.FC = () => {
             if (!currentUser) setIsLoginModalOpen(true);
             else setIsAiDrawerOpen(true);
           }}
-          onOpenBlog={() => setIsBlogOpen(true)}
+          onOpenBlog={() => {
+            setBlogInitialMode('dashboard');
+            setIsBlogOpen(true);
+          }}
         />
 
         {/* Modal: Add New Category / Topic */}
@@ -915,6 +935,7 @@ export const App: React.FC = () => {
         {/* Full-Screen Notion-style Blog Space */}
         <BlogDashboard
           isOpen={isBlogOpen}
+          initialMode={blogInitialMode}
           onClose={() => setIsBlogOpen(false)}
           isAdmin={currentUser?.role === 'ROLE_ADMIN'}
         />

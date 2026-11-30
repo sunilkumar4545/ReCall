@@ -51,7 +51,7 @@ export const BlogEditor: React.FC<BlogEditorProps> = ({
   onSaved,
 }) => {
   const [docId, setDocId] = useState<number | undefined>(initialBlog?.id);
-  const [title, setTitle] = useState(initialBlog?.title || 'Untitled Document');
+  const [title, setTitle] = useState(initialBlog?.title || '');
   const [theme, setTheme] = useState<BlogTheme>(initialBlog?.theme || 'dark');
   const [category, setCategory] = useState(initialBlog?.category || 'Engineering');
   const [author] = useState(initialBlog?.author || 'Recall4224');
@@ -69,7 +69,6 @@ export const BlogEditor: React.FC<BlogEditorProps> = ({
 
   // Live save & compression status
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('saved');
-  const [, setLastSavedAt] = useState<Date>(new Date());
   const [rawSize, setRawSize] = useState<number>(0);
   const [compressedSize, setCompressedSize] = useState<number>(0);
 
@@ -82,34 +81,58 @@ export const BlogEditor: React.FC<BlogEditorProps> = ({
   // Text selection toolbar state
   const [selectionPos, setSelectionPos] = useState<{ top: number; left: number } | null>(null);
 
-  const blockRefs = useRef<{ [key: string]: HTMLDivElement | null }>({});
+  const blockRefs = useRef<{ [key: string]: HTMLTextAreaElement | null }>({});
+  const titleInputRef = useRef<HTMLInputElement>(null);
   const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isInitialMount = useRef(true);
 
   const themeConfig = THEMES[theme] || THEMES.dark;
+
+  // Lock body scroll and auto-focus title on mount
+  useEffect(() => {
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    if (!initialBlog && titleInputRef.current) {
+      titleInputRef.current.focus();
+    }
+
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [initialBlog]);
+
+  // Auto-resize textarea heights
+  const adjustHeight = (el: HTMLTextAreaElement | null) => {
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight}px`;
+  };
 
   // Calculate live byte sizes and compression savings
   useEffect(() => {
     const rawContent = JSON.stringify({ title, theme, blocks });
     const bytes = new TextEncoder().encode(rawContent).length;
     setRawSize(bytes);
-    // Estimated GZIP compression is typically 75%-85% reduction for JSON text
     const estimatedCompressed = Math.max(80, Math.round(bytes * 0.22));
     setCompressedSize(estimatedCompressed);
   }, [title, theme, blocks]);
 
-  // Debounced auto-save function (2 seconds after last keystroke)
+  // Debounced auto-save function
   const triggerAutoSave = useCallback(async () => {
-    if (!title.trim() && blocks.every((b) => !b.content.trim())) return;
+    const hasContent = title.trim() || blocks.some((b) => b.content.trim());
+    if (!hasContent) return;
 
     setSaveStatus('saving');
     try {
       const contentJson = JSON.stringify(blocks);
-      const wordCount = blocks.reduce((acc, b) => acc + (b.content ? b.content.split(/\s+/).filter(Boolean).length : 0), 0);
+      const wordCount = blocks.reduce(
+        (acc, b) => acc + (b.content ? b.content.split(/\s+/).filter(Boolean).length : 0),
+        0
+      );
       const readTime = `${Math.max(1, Math.ceil(wordCount / 200))} min read`;
 
       if (docId) {
-        // Update existing document
         const updated = await api.updateBlog(docId, {
           title: title.trim() || 'Untitled Document',
           theme,
@@ -119,7 +142,6 @@ export const BlogEditor: React.FC<BlogEditorProps> = ({
           content: contentJson,
         });
         setSaveStatus('saved');
-        setLastSavedAt(new Date());
         if (onSaved) {
           onSaved({
             ...updated,
@@ -128,7 +150,6 @@ export const BlogEditor: React.FC<BlogEditorProps> = ({
           });
         }
       } else {
-        // Create new document on backend
         const created = await api.createBlog({
           title: title.trim() || 'Untitled Document',
           theme,
@@ -139,7 +160,6 @@ export const BlogEditor: React.FC<BlogEditorProps> = ({
         });
         setDocId(created.id);
         setSaveStatus('saved');
-        setLastSavedAt(new Date());
         if (onSaved) {
           onSaved({
             ...created,
@@ -162,7 +182,7 @@ export const BlogEditor: React.FC<BlogEditorProps> = ({
     if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
     saveTimeoutRef.current = setTimeout(() => {
       triggerAutoSave();
-    }, 1800);
+    }, 1500);
 
     return () => {
       if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
@@ -226,6 +246,7 @@ export const BlogEditor: React.FC<BlogEditorProps> = ({
       const el = blockRefs.current[newBlock.id];
       if (el) {
         el.focus();
+        adjustHeight(el);
       }
     }, 50);
   };
@@ -242,20 +263,33 @@ export const BlogEditor: React.FC<BlogEditorProps> = ({
     if (prevBlock) {
       setTimeout(() => {
         const el = blockRefs.current[prevBlock.id];
-        if (el) el.focus();
+        if (el) {
+          el.focus();
+          adjustHeight(el);
+        }
       }, 50);
     }
   };
 
-  const handleKeyDown = (e: React.KeyboardEvent, block: BlogBlock, _index: number) => {
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>, block: BlogBlock, _index: number) => {
+    // Enter key creates a new block below
     if (e.key === 'Enter' && !e.shiftKey && block.type !== 'code') {
       e.preventDefault();
-      addBlockAfter(block.id, block.type === 'bulletList' || block.type === 'numberedList' || block.type === 'todoList' ? block.type : 'paragraph');
-    } else if (e.key === 'Backspace' && block.content === '' && blocks.length > 1) {
+      const listTypes: BlockType[] = ['bulletList', 'numberedList', 'todoList'];
+      const nextType = listTypes.includes(block.type) && block.content.trim() ? block.type : 'paragraph';
+      addBlockAfter(block.id, nextType);
+    }
+    // Backspace on empty block removes it or turns list/heading back into paragraph
+    else if (e.key === 'Backspace' && block.content === '') {
       e.preventDefault();
-      removeBlock(block.id);
-    } else if (e.key === '/' && block.content === '') {
-      // Trigger slash menu
+      if (block.type !== 'paragraph') {
+        updateBlock(block.id, { type: 'paragraph' });
+      } else if (blocks.length > 1) {
+        removeBlock(block.id);
+      }
+    }
+    // Slash command trigger
+    else if (e.key === '/' && block.content === '') {
       e.preventDefault();
       const el = blockRefs.current[block.id];
       if (el) {
@@ -268,6 +302,19 @@ export const BlogEditor: React.FC<BlogEditorProps> = ({
         setSlashQuery('');
         setSlashMenuOpen(true);
       }
+    }
+    // Tab key in code block inserts 2 spaces
+    else if (e.key === 'Tab' && block.type === 'code') {
+      e.preventDefault();
+      const target = e.currentTarget;
+      const start = target.selectionStart;
+      const end = target.selectionEnd;
+      const val = target.value;
+      const newVal = val.substring(0, start) + '  ' + val.substring(end);
+      updateBlock(block.id, { content: newVal });
+      setTimeout(() => {
+        target.selectionStart = target.selectionEnd = start + 2;
+      }, 0);
     }
   };
 
@@ -282,19 +329,27 @@ export const BlogEditor: React.FC<BlogEditorProps> = ({
 
     setTimeout(() => {
       const el = blockRefs.current[activeBlockId];
-      if (el) el.focus();
+      if (el) {
+        el.focus();
+        adjustHeight(el);
+      }
     }, 50);
   };
 
   const currentSavingsPct = rawSize > 0 ? Math.round(((rawSize - compressedSize) / rawSize) * 100) : 0;
+  const wordCount = blocks.reduce(
+    (acc, b) => acc + (b.content ? b.content.split(/\s+/).filter(Boolean).length : 0),
+    0
+  );
 
   return (
     <div
+      data-lenis-prevent
       style={{
         backgroundColor: themeConfig.bg,
         color: themeConfig.text,
       }}
-      className="min-h-screen w-full flex flex-col font-sans transition-colors duration-200 select-text"
+      className="fixed inset-0 z-50 overflow-y-auto overscroll-contain flex flex-col font-sans transition-colors duration-200 select-text"
     >
       {/* Top Application Bar */}
       <header
@@ -302,13 +357,13 @@ export const BlogEditor: React.FC<BlogEditorProps> = ({
           backgroundColor: themeConfig.cardBg,
           borderColor: themeConfig.border,
         }}
-        className="sticky top-0 z-40 h-14 border-b px-4 flex items-center justify-between backdrop-blur-md"
+        className="sticky top-0 z-40 h-14 border-b px-4 flex items-center justify-between backdrop-blur-md shrink-0"
       >
         <div className="flex items-center gap-3">
           <button
             type="button"
             onClick={onBack}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-neutral-700/60 hover:bg-neutral-800 transition-colors"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-neutral-700/60 hover:bg-neutral-800 transition-colors cursor-pointer"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>Library</span>
@@ -323,7 +378,7 @@ export const BlogEditor: React.FC<BlogEditorProps> = ({
         </div>
 
         {/* Right side controls: Theme, Compression badge, Auto-save status, Preview */}
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2 sm:gap-3">
           {/* Theme Selector */}
           <div className="flex items-center gap-1.5 bg-neutral-900/80 px-2 py-1 rounded-lg border border-neutral-700/70 text-xs">
             <Palette className="w-3.5 h-3.5 text-neutral-400" />
@@ -366,7 +421,7 @@ export const BlogEditor: React.FC<BlogEditorProps> = ({
             {saveStatus === 'error' && (
               <>
                 <AlertCircle className="w-3.5 h-3.5 text-red-400" />
-                <span className="text-red-400 hidden sm:inline">Retry</span>
+                <span className="text-red-400 hidden sm:inline">Saved Locally</span>
               </>
             )}
           </div>
@@ -375,7 +430,7 @@ export const BlogEditor: React.FC<BlogEditorProps> = ({
           <button
             type="button"
             onClick={triggerAutoSave}
-            className="p-1.5 rounded-lg border border-neutral-700/60 hover:bg-neutral-800 transition-colors"
+            className="p-1.5 rounded-lg border border-neutral-700/60 hover:bg-neutral-800 transition-colors cursor-pointer"
             title="Force Save Document"
           >
             <Save className="w-4 h-4 text-neutral-300" />
@@ -387,19 +442,19 @@ export const BlogEditor: React.FC<BlogEditorProps> = ({
             onClick={() =>
               onPreview({
                 id: docId,
-                title,
+                title: title.trim() || 'Untitled Document',
                 author,
                 theme,
                 category,
                 blocks,
                 savingsPercentage: currentSavingsPct,
-                wordCount: blocks.reduce((acc, b) => acc + (b.content ? b.content.split(/\s+/).filter(Boolean).length : 0), 0),
-                readTime: `${Math.max(1, Math.ceil(blocks.reduce((acc, b) => acc + (b.content ? b.content.split(/\s+/).filter(Boolean).length : 0), 0) / 200))} min read`,
+                wordCount,
+                readTime: `${Math.max(1, Math.ceil(wordCount / 200))} min read`,
                 createdAt: new Date().toISOString(),
                 updatedAt: new Date().toISOString(),
               })
             }
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-black hover:bg-neutral-200 transition-all shadow-sm"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-black hover:bg-neutral-200 transition-all shadow-sm cursor-pointer"
           >
             <Eye className="w-3.5 h-3.5" />
             <span>Preview</span>
@@ -408,10 +463,11 @@ export const BlogEditor: React.FC<BlogEditorProps> = ({
       </header>
 
       {/* Editor Canvas Container - Notion Clean Workspace */}
-      <main className="flex-1 w-full max-w-4xl mx-auto px-6 py-12">
+      <main className="flex-1 w-full max-w-4xl mx-auto px-6 sm:px-12 py-10">
         {/* Document Header & Title */}
-        <div className="mb-10">
+        <div className="mb-8">
           <input
+            ref={titleInputRef}
             type="text"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
@@ -420,17 +476,17 @@ export const BlogEditor: React.FC<BlogEditorProps> = ({
             style={{ color: themeConfig.text }}
           />
 
-          <div className="flex flex-wrap items-center gap-4 text-xs" style={{ color: themeConfig.textMuted }}>
+          <div className="flex flex-wrap items-center gap-3 text-xs" style={{ color: themeConfig.textMuted }}>
             <div className="flex items-center gap-1.5">
               <span>By</span>
-              <span className="font-medium text-neutral-200">@{author}</span>
+              <span className="font-semibold text-neutral-200">@{author}</span>
             </div>
             <span>•</span>
             <div className="flex items-center gap-1.5">
               <select
                 value={category}
                 onChange={(e) => setCategory(e.target.value)}
-                className="bg-transparent border border-neutral-700/60 rounded px-2 py-0.5 text-xs text-neutral-300 focus:outline-none"
+                className="bg-transparent border border-neutral-700/60 rounded px-2 py-0.5 text-xs text-neutral-300 focus:outline-none cursor-pointer"
               >
                 <option value="Engineering" className="bg-neutral-900">Engineering</option>
                 <option value="DSA & Algorithms" className="bg-neutral-900">DSA & Algorithms</option>
@@ -441,24 +497,28 @@ export const BlogEditor: React.FC<BlogEditorProps> = ({
               </select>
             </div>
             <span>•</span>
-            <span>Type <kbd className="px-1.5 py-0.5 rounded bg-neutral-800 border border-neutral-700 text-neutral-300 font-mono text-[10px]">/</kbd> for block commands</span>
+            <span>{wordCount} words</span>
+            <span>•</span>
+            <span>
+              Type <kbd className="px-1.5 py-0.5 rounded bg-neutral-800 border border-neutral-700 text-neutral-300 font-mono text-[10px]">/</kbd> for commands
+            </span>
           </div>
         </div>
 
         {/* Blocks Workspace */}
-        <div className="space-y-3 pb-48">
+        <div className="space-y-2 pb-48">
           {blocks.map((block, index) => {
             return (
               <div
                 key={block.id}
-                className="group relative flex items-start gap-2 -ml-8 pl-8 pr-2 rounded-lg transition-colors hover:bg-neutral-800/15"
+                className="group relative flex items-start gap-2 -ml-8 pl-8 pr-2 rounded-lg transition-colors hover:bg-neutral-800/10"
               >
                 {/* Notion-style left gutter with + and drag icon */}
-                <div className="absolute left-0 top-1.5 opacity-0 group-hover:opacity-100 flex items-center gap-0.5 transition-opacity select-none">
+                <div className="absolute left-0 top-1 opacity-0 group-hover:opacity-100 flex items-center gap-0.5 transition-opacity select-none">
                   <button
                     type="button"
                     onClick={() => addBlockAfter(block.id, 'paragraph')}
-                    className="p-1 rounded hover:bg-neutral-800 text-neutral-400 hover:text-white"
+                    className="p-1 rounded hover:bg-neutral-800 text-neutral-400 hover:text-white cursor-pointer"
                     title="Add block below"
                   >
                     <Plus className="w-3.5 h-3.5" />
@@ -475,7 +535,7 @@ export const BlogEditor: React.FC<BlogEditorProps> = ({
                       setSlashQuery('');
                       setSlashMenuOpen(true);
                     }}
-                    className="p-1 rounded hover:bg-neutral-800 text-neutral-400 hover:text-white cursor-grab"
+                    className="p-1 rounded hover:bg-neutral-800 text-neutral-400 hover:text-white cursor-pointer"
                     title="Change block type"
                   >
                     <GripVertical className="w-3.5 h-3.5" />
@@ -483,7 +543,7 @@ export const BlogEditor: React.FC<BlogEditorProps> = ({
                   <button
                     type="button"
                     onClick={() => removeBlock(block.id)}
-                    className="p-1 rounded hover:bg-red-950 text-neutral-400 hover:text-red-400"
+                    className="p-1 rounded hover:bg-red-950 text-neutral-400 hover:text-red-400 cursor-pointer"
                     title="Delete block"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
@@ -494,94 +554,124 @@ export const BlogEditor: React.FC<BlogEditorProps> = ({
                 <div className="flex-1 w-full min-w-0">
                   {/* Paragraph */}
                   {block.type === 'paragraph' && (
-                    <div
-                      ref={(el) => (blockRefs.current[block.id] = el)}
-                      contentEditable
-                      suppressContentEditableWarning
-                      onBlur={(e) => updateBlock(block.id, { content: e.currentTarget.innerText })}
+                    <textarea
+                      ref={(el) => {
+                        blockRefs.current[block.id] = el;
+                        adjustHeight(el);
+                      }}
+                      rows={1}
+                      value={block.content}
+                      onChange={(e) => {
+                        updateBlock(block.id, { content: e.target.value });
+                        adjustHeight(e.target);
+                      }}
                       onKeyDown={(e) => handleKeyDown(e, block, index)}
-                      data-placeholder="Type '/' for commands or write freely..."
-                      className="w-full min-h-[1.75rem] py-0.5 text-base leading-relaxed focus:outline-none empty:before:content-[attr(data-placeholder)] empty:before:text-neutral-500 empty:before:pointer-events-none"
-                    >
-                      {block.content}
-                    </div>
+                      placeholder="Type '/' for commands or write freely..."
+                      className="w-full bg-transparent resize-none border-none focus:outline-none py-1 text-base leading-relaxed overflow-hidden placeholder:text-neutral-500"
+                      style={{ color: themeConfig.text }}
+                    />
                   )}
 
                   {/* Heading 1 */}
                   {block.type === 'heading1' && (
-                    <div
-                      ref={(el) => (blockRefs.current[block.id] = el)}
-                      contentEditable
-                      suppressContentEditableWarning
-                      onBlur={(e) => updateBlock(block.id, { content: e.currentTarget.innerText })}
+                    <textarea
+                      ref={(el) => {
+                        blockRefs.current[block.id] = el;
+                        adjustHeight(el);
+                      }}
+                      rows={1}
+                      value={block.content}
+                      onChange={(e) => {
+                        updateBlock(block.id, { content: e.target.value });
+                        adjustHeight(e.target);
+                      }}
                       onKeyDown={(e) => handleKeyDown(e, block, index)}
-                      data-placeholder="Heading 1"
-                      className="w-full text-3xl font-bold tracking-tight py-1 focus:outline-none empty:before:content-[attr(data-placeholder)] empty:before:text-neutral-600 empty:before:pointer-events-none"
-                    >
-                      {block.content}
-                    </div>
+                      placeholder="Heading 1"
+                      className="w-full bg-transparent resize-none border-none focus:outline-none text-3xl font-bold tracking-tight py-1 overflow-hidden placeholder:text-neutral-600"
+                      style={{ color: themeConfig.text }}
+                    />
                   )}
 
                   {/* Heading 2 */}
                   {block.type === 'heading2' && (
-                    <div
-                      ref={(el) => (blockRefs.current[block.id] = el)}
-                      contentEditable
-                      suppressContentEditableWarning
-                      onBlur={(e) => updateBlock(block.id, { content: e.currentTarget.innerText })}
+                    <textarea
+                      ref={(el) => {
+                        blockRefs.current[block.id] = el;
+                        adjustHeight(el);
+                      }}
+                      rows={1}
+                      value={block.content}
+                      onChange={(e) => {
+                        updateBlock(block.id, { content: e.target.value });
+                        adjustHeight(e.target);
+                      }}
                       onKeyDown={(e) => handleKeyDown(e, block, index)}
-                      data-placeholder="Heading 2"
-                      className="w-full text-2xl font-semibold tracking-tight py-1 focus:outline-none empty:before:content-[attr(data-placeholder)] empty:before:text-neutral-600 empty:before:pointer-events-none"
-                    >
-                      {block.content}
-                    </div>
+                      placeholder="Heading 2"
+                      className="w-full bg-transparent resize-none border-none focus:outline-none text-2xl font-semibold tracking-tight py-1 overflow-hidden placeholder:text-neutral-600"
+                      style={{ color: themeConfig.text }}
+                    />
                   )}
 
                   {/* Heading 3 */}
                   {block.type === 'heading3' && (
-                    <div
-                      ref={(el) => (blockRefs.current[block.id] = el)}
-                      contentEditable
-                      suppressContentEditableWarning
-                      onBlur={(e) => updateBlock(block.id, { content: e.currentTarget.innerText })}
+                    <textarea
+                      ref={(el) => {
+                        blockRefs.current[block.id] = el;
+                        adjustHeight(el);
+                      }}
+                      rows={1}
+                      value={block.content}
+                      onChange={(e) => {
+                        updateBlock(block.id, { content: e.target.value });
+                        adjustHeight(e.target);
+                      }}
                       onKeyDown={(e) => handleKeyDown(e, block, index)}
-                      data-placeholder="Heading 3"
-                      className="w-full text-xl font-semibold py-0.5 focus:outline-none empty:before:content-[attr(data-placeholder)] empty:before:text-neutral-600 empty:before:pointer-events-none"
-                    >
-                      {block.content}
-                    </div>
+                      placeholder="Heading 3"
+                      className="w-full bg-transparent resize-none border-none focus:outline-none text-xl font-semibold py-0.5 overflow-hidden placeholder:text-neutral-600"
+                      style={{ color: themeConfig.text }}
+                    />
                   )}
 
                   {/* Heading 4 */}
                   {block.type === 'heading4' && (
-                    <div
-                      ref={(el) => (blockRefs.current[block.id] = el)}
-                      contentEditable
-                      suppressContentEditableWarning
-                      onBlur={(e) => updateBlock(block.id, { content: e.currentTarget.innerText })}
+                    <textarea
+                      ref={(el) => {
+                        blockRefs.current[block.id] = el;
+                        adjustHeight(el);
+                      }}
+                      rows={1}
+                      value={block.content}
+                      onChange={(e) => {
+                        updateBlock(block.id, { content: e.target.value });
+                        adjustHeight(e.target);
+                      }}
                       onKeyDown={(e) => handleKeyDown(e, block, index)}
-                      data-placeholder="Heading 4"
-                      className="w-full text-lg font-medium py-0.5 focus:outline-none empty:before:content-[attr(data-placeholder)] empty:before:text-neutral-600 empty:before:pointer-events-none"
-                    >
-                      {block.content}
-                    </div>
+                      placeholder="Heading 4"
+                      className="w-full bg-transparent resize-none border-none focus:outline-none text-lg font-medium py-0.5 overflow-hidden placeholder:text-neutral-600"
+                      style={{ color: themeConfig.text }}
+                    />
                   )}
 
                   {/* Bulleted list */}
                   {block.type === 'bulletList' && (
                     <div className="flex items-start gap-2.5 py-0.5">
-                      <span className="text-xl leading-none select-none text-neutral-400">•</span>
-                      <div
-                        ref={(el) => (blockRefs.current[block.id] = el)}
-                        contentEditable
-                        suppressContentEditableWarning
-                        onBlur={(e) => updateBlock(block.id, { content: e.currentTarget.innerText })}
+                      <span className="text-xl leading-6 select-none text-neutral-400">•</span>
+                      <textarea
+                        ref={(el) => {
+                          blockRefs.current[block.id] = el;
+                          adjustHeight(el);
+                        }}
+                        rows={1}
+                        value={block.content}
+                        onChange={(e) => {
+                          updateBlock(block.id, { content: e.target.value });
+                          adjustHeight(e.target);
+                        }}
                         onKeyDown={(e) => handleKeyDown(e, block, index)}
-                        data-placeholder="List item..."
-                        className="flex-1 min-h-[1.5rem] text-base leading-relaxed focus:outline-none empty:before:content-[attr(data-placeholder)] empty:before:text-neutral-500"
-                      >
-                        {block.content}
-                      </div>
+                        placeholder="List item..."
+                        className="flex-1 bg-transparent resize-none border-none focus:outline-none text-base leading-relaxed overflow-hidden placeholder:text-neutral-500"
+                        style={{ color: themeConfig.text }}
+                      />
                     </div>
                   )}
 
@@ -591,17 +681,22 @@ export const BlogEditor: React.FC<BlogEditorProps> = ({
                       <span className="font-mono text-sm leading-6 select-none text-neutral-400">
                         {index + 1}.
                       </span>
-                      <div
-                        ref={(el) => (blockRefs.current[block.id] = el)}
-                        contentEditable
-                        suppressContentEditableWarning
-                        onBlur={(e) => updateBlock(block.id, { content: e.currentTarget.innerText })}
+                      <textarea
+                        ref={(el) => {
+                          blockRefs.current[block.id] = el;
+                          adjustHeight(el);
+                        }}
+                        rows={1}
+                        value={block.content}
+                        onChange={(e) => {
+                          updateBlock(block.id, { content: e.target.value });
+                          adjustHeight(e.target);
+                        }}
                         onKeyDown={(e) => handleKeyDown(e, block, index)}
-                        data-placeholder="Step item..."
-                        className="flex-1 min-h-[1.5rem] text-base leading-relaxed focus:outline-none empty:before:content-[attr(data-placeholder)] empty:before:text-neutral-500"
-                      >
-                        {block.content}
-                      </div>
+                        placeholder="Step item..."
+                        className="flex-1 bg-transparent resize-none border-none focus:outline-none text-base leading-relaxed overflow-hidden placeholder:text-neutral-500"
+                        style={{ color: themeConfig.text }}
+                      />
                     </div>
                   )}
 
@@ -614,19 +709,24 @@ export const BlogEditor: React.FC<BlogEditorProps> = ({
                         onChange={(e) => updateBlock(block.id, { checked: e.target.checked })}
                         className="mt-1.5 w-4 h-4 rounded border-neutral-700 bg-neutral-900 text-emerald-500 focus:ring-0 cursor-pointer"
                       />
-                      <div
-                        ref={(el) => (blockRefs.current[block.id] = el)}
-                        contentEditable
-                        suppressContentEditableWarning
-                        onBlur={(e) => updateBlock(block.id, { content: e.currentTarget.innerText })}
+                      <textarea
+                        ref={(el) => {
+                          blockRefs.current[block.id] = el;
+                          adjustHeight(el);
+                        }}
+                        rows={1}
+                        value={block.content}
+                        onChange={(e) => {
+                          updateBlock(block.id, { content: e.target.value });
+                          adjustHeight(e.target);
+                        }}
                         onKeyDown={(e) => handleKeyDown(e, block, index)}
-                        data-placeholder="To-do task..."
-                        className={`flex-1 min-h-[1.5rem] text-base leading-relaxed focus:outline-none empty:before:content-[attr(data-placeholder)] empty:before:text-neutral-500 ${
+                        placeholder="To-do task..."
+                        className={`flex-1 bg-transparent resize-none border-none focus:outline-none text-base leading-relaxed overflow-hidden placeholder:text-neutral-500 ${
                           block.checked ? 'line-through text-neutral-500' : ''
                         }`}
-                      >
-                        {block.content}
-                      </div>
+                        style={{ color: block.checked ? undefined : themeConfig.text }}
+                      />
                     </div>
                   )}
 
@@ -653,18 +753,26 @@ export const BlogEditor: React.FC<BlogEditorProps> = ({
                           onClick={() => {
                             navigator.clipboard.writeText(block.content);
                           }}
-                          className="flex items-center gap-1 text-[11px] text-neutral-400 hover:text-white transition-colors"
+                          className="flex items-center gap-1 text-[11px] text-neutral-400 hover:text-white transition-colors cursor-pointer"
                         >
                           <Copy className="w-3 h-3" />
                           <span>Copy</span>
                         </button>
                       </div>
                       <textarea
+                        ref={(el) => {
+                          blockRefs.current[block.id] = el;
+                          adjustHeight(el);
+                        }}
                         value={block.content}
-                        onChange={(e) => updateBlock(block.id, { content: e.target.value })}
-                        placeholder="// Enter clean, unformatted code or architecture snippet..."
+                        onChange={(e) => {
+                          updateBlock(block.id, { content: e.target.value });
+                          adjustHeight(e.target);
+                        }}
+                        onKeyDown={(e) => handleKeyDown(e, block, index)}
+                        placeholder="// Enter code or architecture snippet..."
                         rows={Math.max(3, block.content.split('\n').length)}
-                        className="w-full bg-transparent p-4 font-mono text-sm leading-relaxed text-emerald-400 focus:outline-none resize-y selection:bg-emerald-950"
+                        className="w-full bg-transparent p-4 font-mono text-sm leading-relaxed text-emerald-400 focus:outline-none resize-none selection:bg-emerald-950"
                         spellCheck={false}
                       />
                     </div>
@@ -674,34 +782,44 @@ export const BlogEditor: React.FC<BlogEditorProps> = ({
                   {block.type === 'callout' && (
                     <div className="my-2 flex items-start gap-3 p-4 rounded-xl border border-neutral-800 bg-neutral-900/60 shadow-sm">
                       <span className="text-xl select-none">💡</span>
-                      <div
-                        ref={(el) => (blockRefs.current[block.id] = el)}
-                        contentEditable
-                        suppressContentEditableWarning
-                        onBlur={(e) => updateBlock(block.id, { content: e.currentTarget.innerText })}
+                      <textarea
+                        ref={(el) => {
+                          blockRefs.current[block.id] = el;
+                          adjustHeight(el);
+                        }}
+                        rows={1}
+                        value={block.content}
+                        onChange={(e) => {
+                          updateBlock(block.id, { content: e.target.value });
+                          adjustHeight(e.target);
+                        }}
                         onKeyDown={(e) => handleKeyDown(e, block, index)}
-                        data-placeholder="Highlight key takeaway or architecture insight..."
-                        className="flex-1 text-sm leading-relaxed focus:outline-none empty:before:content-[attr(data-placeholder)] empty:before:text-neutral-500"
-                      >
-                        {block.content}
-                      </div>
+                        placeholder="Highlight key takeaway or architecture insight..."
+                        className="flex-1 bg-transparent resize-none border-none focus:outline-none text-sm leading-relaxed overflow-hidden placeholder:text-neutral-500"
+                        style={{ color: themeConfig.text }}
+                      />
                     </div>
                   )}
 
                   {/* Quote */}
                   {block.type === 'quote' && (
                     <div className="my-2 flex items-start gap-3 border-l-4 border-neutral-600 pl-4 py-1 italic">
-                      <div
-                        ref={(el) => (blockRefs.current[block.id] = el)}
-                        contentEditable
-                        suppressContentEditableWarning
-                        onBlur={(e) => updateBlock(block.id, { content: e.currentTarget.innerText })}
+                      <textarea
+                        ref={(el) => {
+                          blockRefs.current[block.id] = el;
+                          adjustHeight(el);
+                        }}
+                        rows={1}
+                        value={block.content}
+                        onChange={(e) => {
+                          updateBlock(block.id, { content: e.target.value });
+                          adjustHeight(e.target);
+                        }}
                         onKeyDown={(e) => handleKeyDown(e, block, index)}
-                        data-placeholder="Empty quote..."
-                        className="flex-1 text-base leading-relaxed focus:outline-none empty:before:content-[attr(data-placeholder)] empty:before:text-neutral-500"
-                      >
-                        {block.content}
-                      </div>
+                        placeholder="Enter quotation..."
+                        className="flex-1 bg-transparent resize-none border-none focus:outline-none text-base leading-relaxed overflow-hidden placeholder:text-neutral-500 italic"
+                        style={{ color: themeConfig.text }}
+                      />
                     </div>
                   )}
 
@@ -712,7 +830,7 @@ export const BlogEditor: React.FC<BlogEditorProps> = ({
                     </div>
                   )}
 
-                  {/* Image Embed via URL (No bloat - CDN/URL only) */}
+                  {/* Image Embed via URL (No bloat - URL only) */}
                   {block.type === 'image' && (
                     <div className="my-3 p-4 rounded-xl border border-neutral-800 bg-neutral-900/40">
                       <div className="flex items-center gap-2 mb-2">
@@ -721,7 +839,7 @@ export const BlogEditor: React.FC<BlogEditorProps> = ({
                           type="text"
                           value={block.content}
                           onChange={(e) => updateBlock(block.id, { content: e.target.value })}
-                          placeholder="https://images.unsplash.com/... or CDN link"
+                          placeholder="https://images.unsplash.com/... or CDN image link"
                           className="flex-1 bg-neutral-950 border border-neutral-700/80 rounded px-2.5 py-1 text-xs text-neutral-200 focus:outline-none"
                         />
                       </div>
@@ -732,7 +850,8 @@ export const BlogEditor: React.FC<BlogEditorProps> = ({
                             alt={block.caption || 'Embedded blog asset'}
                             className="w-full max-h-96 object-cover rounded-lg"
                             onError={(e) => {
-                              (e.target as HTMLImageElement).src = 'https://images.unsplash.com/photo-1555066931-4365d14bab8c?q=80&w=1200';
+                              (e.target as HTMLImageElement).src =
+                                'https://images.unsplash.com/photo-1555066931-4365d14bab8c?q=80&w=1200';
                             }}
                           />
                           <input
@@ -744,7 +863,7 @@ export const BlogEditor: React.FC<BlogEditorProps> = ({
                           />
                         </div>
                       ) : (
-                        <div className="py-8 text-center text-xs text-neutral-500 border border-dashed border-neutral-800 rounded-lg">
+                        <div className="py-6 text-center text-xs text-neutral-500 border border-dashed border-neutral-800 rounded-lg">
                           Paste any image link above (Zero file bloat guarantee)
                         </div>
                       )}
