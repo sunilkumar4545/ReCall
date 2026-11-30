@@ -106,10 +106,10 @@ export const NewEntryModal: React.FC<NewEntryModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm animate-in fade-in duration-150 overflow-y-auto">
-      <div className="relative w-full max-w-2xl bg-ground border-2 border-ink p-6 sm:p-8 shadow-brutalist my-8 animate-in zoom-in-95 duration-150">
-        {/* Header */}
-        <div className="flex items-center justify-between pb-3 border-b border-ink-hairline mb-6">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 md:p-6 bg-black/60 backdrop-blur-sm animate-in fade-in duration-150">
+      <div className="relative w-full max-w-4xl bg-ground border-2 border-ink shadow-brutalist flex flex-col max-h-[92vh] sm:max-h-[88vh] overflow-hidden animate-in zoom-in-95 duration-150">
+        {/* Pinned Header */}
+        <div className="flex items-center justify-between px-6 py-4 border-b-2 border-ink bg-ground shrink-0 select-none">
           <div className="flex items-center gap-2">
             <span className="tech-pill-black text-[10px] px-2 py-0.5">
               NEW ENTRY
@@ -120,139 +120,141 @@ export const NewEntryModal: React.FC<NewEntryModalProps> = ({
           </div>
           <button
             onClick={onClose}
-            className="w-6 h-6 border border-ink flex items-center justify-center hover:bg-ink hover:text-ground transition-colors"
+            className="w-7 h-7 border border-ink flex items-center justify-center hover:bg-ink hover:text-ground transition-colors"
           >
-            <X className="w-3.5 h-3.5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Form */}
-        <form onSubmit={handleSubmit} className="space-y-4">
-          {/* Row 1: Category & Title */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        {/* Scrollable Form Body */}
+        <form onSubmit={handleSubmit} className="flex-1 flex flex-col min-h-0 overflow-hidden">
+          <div className="flex-1 overflow-y-auto p-6 sm:p-8 space-y-5 scrollbar-thin">
+            {/* Row 1: Category & Title */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div>
+                <label className="block font-mono text-xs text-ink uppercase tracking-wider font-semibold mb-1">
+                  Field / Category * <span className="text-ink-quiet font-normal lowercase">(e.g., dsa, backend, interview)</span>
+                </label>
+                <select
+                  value={categoryId}
+                  onChange={(e) => setCategoryId(e.target.value)}
+                  className="w-full bg-ground border border-ink p-2 font-mono text-xs text-ink focus:outline-none focus:ring-1 focus:ring-ink"
+                >
+                  {categories.filter(c => c.slug !== 'all').map((cat) => (
+                    <option key={cat.id} value={cat.slug}>
+                      / {cat.slug}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="block font-mono text-xs text-ink uppercase tracking-wider font-semibold mb-1">
+                  Entry Title *
+                </label>
+                <input
+                  type="text"
+                  placeholder="Topic title (e.g., Binary Search Edge Cases)"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  className="w-full bg-ground border border-ink p-2 font-sans text-sm text-ink focus:outline-none focus:ring-1 focus:ring-ink"
+                />
+              </div>
+            </div>
+
+            {/* Row 2: Short Summary */}
             <div>
               <label className="block font-mono text-xs text-ink uppercase tracking-wider font-semibold mb-1">
-                Field / Category * <span className="text-ink-quiet font-normal lowercase">(e.g., dsa, backend, interview)</span>
+                Short Description / Summary
               </label>
-              <select
-                value={categoryId}
-                onChange={(e) => setCategoryId(e.target.value)}
-                className="w-full bg-ground border border-ink p-2 font-mono text-xs text-ink focus:outline-none focus:ring-1 focus:ring-ink"
-              >
-                {categories.filter(c => c.slug !== 'all').map((cat) => (
-                  <option key={cat.id} value={cat.slug}>
-                    / {cat.slug}
-                  </option>
-                ))}
-              </select>
+              <input
+                type="text"
+                placeholder="Write the key idea in your own words—short and clear."
+                value={summary}
+                onChange={(e) => setSummary(e.target.value)}
+                className="w-full bg-ground border border-ink p-2 font-sans text-xs text-ink focus:outline-none focus:ring-1 focus:ring-ink"
+              />
             </div>
 
-            <div className="sm:col-span-2">
+            {/* Row 3: Detailed Explanation */}
+            <div>
               <label className="block font-mono text-xs text-ink uppercase tracking-wider font-semibold mb-1">
-                Entry Title *
+                Detailed Concept Explanation (Blog Reader View)
               </label>
-              <input
-                type="text"
-                placeholder="Topic title (e.g., Binary Search Edge Cases)"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                className="w-full bg-ground border border-ink p-2 font-sans text-sm text-ink focus:outline-none focus:ring-1 focus:ring-ink"
-              />
-            </div>
-          </div>
-
-          {/* Row 2: Short Summary */}
-          <div>
-            <label className="block font-mono text-xs text-ink uppercase tracking-wider font-semibold mb-1">
-              Short Description / Summary
-            </label>
-            <input
-              type="text"
-              placeholder="Write the key idea in your own words—short and clear."
-              value={summary}
-              onChange={(e) => setSummary(e.target.value)}
-              className="w-full bg-ground border border-ink p-2 font-sans text-xs text-ink focus:outline-none focus:ring-1 focus:ring-ink"
-            />
-          </div>
-
-          {/* Row 3: Detailed Explanation */}
-          <div>
-            <label className="block font-mono text-xs text-ink uppercase tracking-wider font-semibold mb-1">
-              Detailed Concept Explanation (Blog Reader View)
-            </label>
-            <textarea
-              rows={4}
-              placeholder="Write the key idea in your own words—short and clear."
-              value={explanation}
-              onChange={(e) => setExplanation(e.target.value)}
-              className="w-full bg-ground border border-ink p-2 font-sans text-xs text-ink focus:outline-none focus:ring-1 focus:ring-ink"
-            />
-          </div>
-
-          {/* Row 4: Multi-Problem / Code Blocks */}
-          <div className="border border-ink p-3 bg-light/30">
-            <ProblemBlocksEditor
-              blocks={codeBlocks}
-              onChange={setCodeBlocks}
-              defaultLanguage={codeBlocks[0]?.language || 'java'}
-            />
-          </div>
-
-          {/* Row 5: Media URLs (YouTube, Diagram, PDF) */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 font-mono text-xs">
-            <div>
-              <label className="flex items-center gap-1 text-ink uppercase font-semibold mb-1">
-                <Video className="w-3 h-3" />
-                <span>YouTube URL</span>
-              </label>
-              <input
-                type="text"
-                placeholder="Optional: paste a helpful video link"
-                value={youtubeUrl}
-                onChange={(e) => setYoutubeUrl(e.target.value)}
-                className="w-full bg-ground border border-ink p-1.5 text-xs text-ink focus:outline-none"
+              <textarea
+                rows={3}
+                placeholder="Write the general session/topic overview in your own words."
+                value={explanation}
+                onChange={(e) => setExplanation(e.target.value)}
+                className="w-full bg-ground border border-ink p-2 font-sans text-xs text-ink focus:outline-none focus:ring-1 focus:ring-ink"
               />
             </div>
 
-            <div>
-              <label className="flex items-center gap-1 text-ink uppercase font-semibold mb-1">
-                <ImageIcon className="w-3 h-3" />
-                <span>Image / Diagram URL</span>
-              </label>
-              <input
-                type="text"
-                placeholder="Optional: image or diagram URL"
-                value={imageUrl}
-                onChange={(e) => setImageUrl(e.target.value)}
-                className="w-full bg-ground border border-ink p-1.5 text-xs text-ink focus:outline-none"
+            {/* Row 4: Multi-Problem / Code Blocks */}
+            <div className="border border-ink p-3 bg-light/30">
+              <ProblemBlocksEditor
+                blocks={codeBlocks}
+                onChange={setCodeBlocks}
+                defaultLanguage={codeBlocks[0]?.language || 'java'}
               />
             </div>
 
-            <div>
-              <label className="flex items-center gap-1 text-ink uppercase font-semibold mb-1">
-                <FileText className="w-3 h-3" />
-                <span>PDF Cheatsheet URL</span>
-              </label>
-              <input
-                type="text"
-                placeholder="Optional: paste a helpful video or PDF link"
-                value={pdfUrl}
-                onChange={(e) => setPdfUrl(e.target.value)}
-                className="w-full bg-ground border border-ink p-1.5 text-xs text-ink focus:outline-none"
-              />
+            {/* Row 5: Media URLs (YouTube, Diagram, PDF) */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 font-mono text-xs">
+              <div>
+                <label className="flex items-center gap-1 text-ink uppercase font-semibold mb-1">
+                  <Video className="w-3 h-3" />
+                  <span>YouTube URL</span>
+                </label>
+                <input
+                  type="text"
+                  placeholder="Optional: video link"
+                  value={youtubeUrl}
+                  onChange={(e) => setYoutubeUrl(e.target.value)}
+                  className="w-full bg-ground border border-ink p-1.5 text-xs text-ink focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="flex items-center gap-1 text-ink uppercase font-semibold mb-1">
+                  <ImageIcon className="w-3 h-3" />
+                  <span>Image / Diagram URL</span>
+                </label>
+                <input
+                  type="text"
+                  placeholder="Optional: image or diagram URL"
+                  value={imageUrl}
+                  onChange={(e) => setImageUrl(e.target.value)}
+                  className="w-full bg-ground border border-ink p-1.5 text-xs text-ink focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="flex items-center gap-1 text-ink uppercase font-semibold mb-1">
+                  <FileText className="w-3 h-3" />
+                  <span>PDF Cheatsheet URL</span>
+                </label>
+                <input
+                  type="text"
+                  placeholder="Optional: PDF link"
+                  value={pdfUrl}
+                  onChange={(e) => setPdfUrl(e.target.value)}
+                  className="w-full bg-ground border border-ink p-1.5 text-xs text-ink focus:outline-none"
+                />
+              </div>
             </div>
+
+            {error && (
+              <p className="font-mono text-xs text-red-600 font-semibold">{error}</p>
+            )}
           </div>
 
-          {error && (
-            <p className="font-mono text-xs text-red-600 font-semibold">{error}</p>
-          )}
-
-          {/* Actions */}
-          <div className="pt-4 border-t border-ink-hairline flex items-center justify-between font-mono text-xs">
-            <span className="text-ink-quiet text-[11px]">
-              No cloud fees. Stored cleanly in Recall.
+          {/* Pinned Footer Bar */}
+          <div className="border-t-2 border-ink px-6 py-3.5 bg-ground flex items-center justify-between font-mono text-xs shrink-0 select-none">
+            <span className="text-ink-quiet text-[11px] hidden sm:inline">
+              No cloud fees. Stored cleanly in Recall with zero DB bloat.
             </span>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 ml-auto">
               <button
                 type="button"
                 onClick={onClose}
@@ -262,7 +264,7 @@ export const NewEntryModal: React.FC<NewEntryModalProps> = ({
               </button>
               <button
                 type="submit"
-                className="bg-ink text-ground px-5 py-2 font-semibold hover:bg-neutral-800 transition-colors border border-ink"
+                className="bg-ink text-ground px-5 py-2 font-semibold hover:bg-neutral-800 transition-colors border border-ink shadow-brutalist-xs"
               >
                 Save to Index
               </button>
