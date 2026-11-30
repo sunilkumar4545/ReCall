@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { X, Code, Video, FileText, Image as ImageIcon } from 'lucide-react';
-import { Category, RecallEntry } from '@/types';
+import { X, Video, FileText, Image as ImageIcon } from 'lucide-react';
+import { Category, RecallEntry, CodeBlockItem } from '@/types';
+import { ProblemBlocksEditor } from './ProblemBlocksEditor';
+import { serializeCodeBlocks, createEmptyProblemBlock } from '@/utils/codeBlockUtils';
 
 interface NewEntryModalProps {
   isOpen: boolean;
@@ -42,8 +44,9 @@ export const NewEntryModal: React.FC<NewEntryModalProps> = ({
   const [title, setTitle] = useState('');
   const [summary, setSummary] = useState('');
   const [explanation, setExplanation] = useState('');
-  const [codeLanguage, setCodeLanguage] = useState('java');
-  const [codeSnippet, setCodeSnippet] = useState('');
+  const [codeBlocks, setCodeBlocks] = useState<CodeBlockItem[]>([
+    createEmptyProblemBlock(1, 'java')
+  ]);
   const [imageUrl, setImageUrl] = useState('');
   const [youtubeUrl, setYoutubeUrl] = useState('');
   const [pdfUrl, setPdfUrl] = useState('');
@@ -70,14 +73,16 @@ export const NewEntryModal: React.FC<NewEntryModalProps> = ({
     }
 
     const embedUrl = convertToYouTubeEmbed(youtubeUrl);
+    const serializedCode = serializeCodeBlocks(codeBlocks);
+    const primaryLang = codeBlocks[0]?.language || 'java';
 
     onSubmit({
       categoryId,
       title: title.trim(),
       summary: summary.trim() || 'No summary provided.',
       explanation: explanation.trim() || summary.trim(),
-      codeLanguage: codeLanguage.trim(),
-      codeSnippet: codeSnippet.trim(),
+      codeLanguage: primaryLang,
+      codeSnippet: serializedCode,
       imageUrl: imageUrl.trim() || undefined,
       youtubeUrl: youtubeUrl.trim() || undefined,
       youtubeEmbedUrl: embedUrl || undefined,
@@ -91,7 +96,7 @@ export const NewEntryModal: React.FC<NewEntryModalProps> = ({
     setTitle('');
     setSummary('');
     setExplanation('');
-    setCodeSnippet('');
+    setCodeBlocks([createEmptyProblemBlock(1, 'java')]);
     setImageUrl('');
     setYoutubeUrl('');
     setPdfUrl('');
@@ -184,32 +189,12 @@ export const NewEntryModal: React.FC<NewEntryModalProps> = ({
             />
           </div>
 
-          {/* Row 4: Code Block */}
+          {/* Row 4: Multi-Problem / Code Blocks */}
           <div className="border border-ink p-3 bg-light/30">
-            <div className="flex items-center justify-between mb-2">
-              <div className="flex items-center gap-1.5 font-mono text-xs font-semibold text-ink">
-                <Code className="w-3.5 h-3.5" />
-                <span>CODE SNIPPET</span>
-              </div>
-              <select
-                value={codeLanguage}
-                onChange={(e) => setCodeLanguage(e.target.value)}
-                className="bg-ground border border-ink text-xs font-mono px-2 py-0.5 focus:outline-none"
-              >
-                <option value="java">Java</option>
-                <option value="typescript">TypeScript</option>
-                <option value="sql">SQL</option>
-                <option value="python">Python</option>
-                <option value="bash">Bash / Shell</option>
-                <option value="dockerfile">Dockerfile</option>
-              </select>
-            </div>
-            <textarea
-              rows={3}
-              placeholder="Paste the code snippet you want handy later."
-              value={codeSnippet}
-              onChange={(e) => setCodeSnippet(e.target.value)}
-              className="w-full bg-ground border border-ink p-2 font-mono text-xs text-ink focus:outline-none"
+            <ProblemBlocksEditor
+              blocks={codeBlocks}
+              onChange={setCodeBlocks}
+              defaultLanguage={codeBlocks[0]?.language || 'java'}
             />
           </div>
 

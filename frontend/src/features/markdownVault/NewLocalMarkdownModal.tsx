@@ -1,6 +1,9 @@
 import React, { useState } from 'react';
 import { X, FileCode, Eye } from 'lucide-react';
 import { CreateNotePayload } from '@/services/localNotesApi';
+import { CodeBlockItem } from '@/types';
+import { ProblemBlocksEditor } from '@/components/common/ProblemBlocksEditor';
+import { serializeCodeBlocks, createEmptyProblemBlock } from '@/utils/codeBlockUtils';
 import { formatMarkdownNote } from './markdownParser';
 
 interface NewLocalMarkdownModalProps {
@@ -9,11 +12,6 @@ interface NewLocalMarkdownModalProps {
   onSubmit: (payload: CreateNotePayload) => Promise<void>;
   existingCategories?: string[];
 }
-
-const COMMON_LANGUAGES = [
-  'java', 'typescript', 'javascript', 'python', 'sql', 'go',
-  'rust', 'lua', 'bash', 'yaml', 'json', 'csharp', 'cpp'
-];
 
 export const NewLocalMarkdownModal: React.FC<NewLocalMarkdownModalProps> = ({
   isOpen,
@@ -26,9 +24,10 @@ export const NewLocalMarkdownModal: React.FC<NewLocalMarkdownModalProps> = ({
   const [customCategory, setCustomCategory] = useState('');
   const [summary, setSummary] = useState('');
   const [readTime, setReadTime] = useState('3 min');
-  const [codeLanguage, setCodeLanguage] = useState('java');
+  const [codeBlocks, setCodeBlocks] = useState<CodeBlockItem[]>([
+    createEmptyProblemBlock(1, 'java')
+  ]);
   const [explanation, setExplanation] = useState('');
-  const [codeSnippet, setCodeSnippet] = useState('');
   const [youtubeUrl, setYoutubeUrl] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showPreview, setShowPreview] = useState(false);
@@ -48,13 +47,16 @@ export const NewLocalMarkdownModal: React.FC<NewLocalMarkdownModalProps> = ({
     try {
       setIsSubmitting(true);
       setErrorMsg(null);
+      const serializedCode = serializeCodeBlocks(codeBlocks);
+      const primaryLang = codeBlocks[0]?.language || 'java';
+
       await onSubmit({
         title: title.trim(),
         category: effectiveCategory,
         summary: summary.trim(),
         explanation: explanation.trim(),
-        codeSnippet: codeSnippet.trim(),
-        codeLanguage,
+        codeSnippet: serializedCode,
+        codeLanguage: primaryLang,
         readTime: readTime.trim() || '3 min',
         youtubeUrl: youtubeUrl.trim(),
       });
@@ -63,7 +65,7 @@ export const NewLocalMarkdownModal: React.FC<NewLocalMarkdownModalProps> = ({
       setTitle('');
       setSummary('');
       setExplanation('');
-      setCodeSnippet('');
+      setCodeBlocks([createEmptyProblemBlock(1, 'java')]);
       setYoutubeUrl('');
     } catch (err: any) {
       setErrorMsg(err.response?.data?.error || err.message || 'Failed to save markdown note.');
@@ -77,8 +79,8 @@ export const NewLocalMarkdownModal: React.FC<NewLocalMarkdownModalProps> = ({
     category: effectiveCategory,
     summary,
     explanation,
-    codeSnippet,
-    codeLanguage,
+    codeSnippet: serializeCodeBlocks(codeBlocks),
+    codeLanguage: codeBlocks[0]?.language || 'java',
     readTime,
     youtubeUrl,
   });
@@ -208,35 +210,18 @@ export const NewLocalMarkdownModal: React.FC<NewLocalMarkdownModalProps> = ({
               />
             </div>
 
-            {/* Read Time & Code Language */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-ink font-semibold mb-1 uppercase tracking-wider text-[11px]">
-                  Estimated Read Time
-                </label>
-                <input
-                  type="text"
-                  placeholder="e.g., 4 min"
-                  value={readTime}
-                  onChange={(e) => setReadTime(e.target.value)}
-                  className="w-full bg-ground border border-ink px-3 py-2 text-ink focus:outline-hidden"
-                />
-              </div>
-
-              <div>
-                <label className="block text-ink font-semibold mb-1 uppercase tracking-wider text-[11px]">
-                  Code Language
-                </label>
-                <select
-                  value={codeLanguage}
-                  onChange={(e) => setCodeLanguage(e.target.value)}
-                  className="w-full bg-ground border border-ink px-3 py-2 text-ink focus:outline-hidden"
-                >
-                  {COMMON_LANGUAGES.map((lang) => (
-                    <option key={lang} value={lang}>{lang}</option>
-                  ))}
-                </select>
-              </div>
+            {/* Read Time */}
+            <div>
+              <label className="block text-ink font-semibold mb-1 uppercase tracking-wider text-[11px]">
+                Estimated Read Time
+              </label>
+              <input
+                type="text"
+                placeholder="e.g., 4 min"
+                value={readTime}
+                onChange={(e) => setReadTime(e.target.value)}
+                className="w-full bg-ground border border-ink px-3 py-2 text-ink focus:outline-hidden"
+              />
             </div>
 
             {/* Detailed Explanation */}
@@ -253,18 +238,12 @@ export const NewLocalMarkdownModal: React.FC<NewLocalMarkdownModalProps> = ({
               />
             </div>
 
-            {/* Code Snippet */}
-            <div>
-              <label className="block text-ink font-semibold mb-1 uppercase tracking-wider text-[11px] flex items-center justify-between">
-                <span>## Code (Snippet in {codeLanguage})</span>
-                <span className="text-ink-quiet text-[10px]">auto-fenced with ```{codeLanguage}</span>
-              </label>
-              <textarea
-                rows={5}
-                placeholder={`@Transactional(propagation = Propagation.REQUIRES_NEW)\npublic void auditLog(String event) {\n    auditRepository.save(new AuditLog(event));\n}`}
-                value={codeSnippet}
-                onChange={(e) => setCodeSnippet(e.target.value)}
-                className="w-full bg-neutral-900 text-neutral-100 font-mono text-xs p-3 border border-ink focus:outline-hidden rounded-xs"
+            {/* Modular Multi-Problem / Code Blocks */}
+            <div className="border border-ink p-3 bg-light/30">
+              <ProblemBlocksEditor
+                blocks={codeBlocks}
+                onChange={setCodeBlocks}
+                defaultLanguage={codeBlocks[0]?.language || 'java'}
               />
             </div>
 

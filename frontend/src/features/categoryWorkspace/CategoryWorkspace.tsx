@@ -1,13 +1,15 @@
 import React, { useState } from 'react';
 import { 
   ArrowLeft, ArrowRight, Plus, Check, Video, FileText, Image as ImageIcon, 
-  Code, Trash2, Edit3, Eye, ExternalLink, Search, Lock
+  Trash2, Edit3, Eye, ExternalLink, Search, Lock
 } from 'lucide-react';
-import { Category, TopicContent } from '@/types';
+import { Category, TopicContent, CodeBlockItem } from '@/types';
 import { authApi } from '@/services/authApi';
 import { DeleteConfirmModal } from '@/components/common/DeleteConfirmModal';
 import { ThemeToggle } from '@/components/common/ThemeToggle';
-import { CodeBox } from '@/components/common/CodeBox';
+import { MultiCodeViewer } from '@/components/common/MultiCodeViewer';
+import { ProblemBlocksEditor } from '@/components/common/ProblemBlocksEditor';
+import { parseCodeBlocks, serializeCodeBlocks } from '@/utils/codeBlockUtils';
 
 interface CategoryWorkspaceProps {
   category: Category;
@@ -66,7 +68,9 @@ export const CategoryWorkspace: React.FC<CategoryWorkspaceProps> = ({
   const [draftSummary, setDraftSummary] = useState(currentTopic?.summary || '');
   const [draftExplanation, setDraftExplanation] = useState(currentTopic?.explanation || '');
   const [draftCodeLang, setDraftCodeLang] = useState(currentTopic?.codeLanguage || 'java');
-  const [draftCode, setDraftCode] = useState(currentTopic?.codeSnippet || '');
+  const [draftCodeBlocks, setDraftCodeBlocks] = useState<CodeBlockItem[]>(() =>
+    parseCodeBlocks(currentTopic?.codeSnippet, currentTopic?.codeLanguage || 'java')
+  );
   const [draftYoutube, setDraftYoutube] = useState(currentTopic?.youtubeUrl || '');
   const [draftImage, setDraftImage] = useState(currentTopic?.imageUrl || '');
   const [draftDrivePdf, setDraftDrivePdf] = useState(currentTopic?.drivePdfUrl || '');
@@ -80,7 +84,7 @@ export const CategoryWorkspace: React.FC<CategoryWorkspaceProps> = ({
     setDraftSummary(topic.summary);
     setDraftExplanation(topic.explanation);
     setDraftCodeLang(topic.codeLanguage || 'java');
-    setDraftCode(topic.codeSnippet || '');
+    setDraftCodeBlocks(parseCodeBlocks(topic.codeSnippet, topic.codeLanguage || 'java'));
     setDraftYoutube(topic.youtubeUrl || '');
     setDraftImage(topic.imageUrl || '');
     setDraftDrivePdf(topic.drivePdfUrl || '');
@@ -117,14 +121,16 @@ export const CategoryWorkspace: React.FC<CategoryWorkspaceProps> = ({
     if (!currentTopic) return;
 
     const embedUrl = convertToYouTubeEmbed(draftYoutube);
+    const serializedCode = serializeCodeBlocks(draftCodeBlocks);
+    const primaryLang = draftCodeBlocks[0]?.language || draftCodeLang;
 
     const updated: TopicContent = {
       ...currentTopic,
       topicTitle: draftTitle.trim() || 'Untitled Topic',
       summary: draftSummary.trim(),
       explanation: draftExplanation.trim(),
-      codeLanguage: draftCodeLang,
-      codeSnippet: draftCode.trim(),
+      codeLanguage: primaryLang,
+      codeSnippet: serializedCode,
       youtubeUrl: draftYoutube.trim() || undefined,
       youtubeEmbedUrl: embedUrl || undefined,
       imageUrl: draftImage.trim() || undefined,
@@ -371,46 +377,13 @@ export const CategoryWorkspace: React.FC<CategoryWorkspaceProps> = ({
                   />
                 </div>
 
-                {/* Modular Option: Code Block */}
+                {/* Modular Multi-Problem / Code Blocks */}
                 <div className="border-2 border-ink p-4 bg-light">
-                  <div className="flex items-center justify-between mb-2 font-mono text-xs">
-                    <span className="font-semibold text-ink flex items-center gap-1.5">
-                      <Code className="w-3.5 h-3.5" />
-                      <span>CODE BOX</span>
-                    </span>
-                    <select
-                      value={draftCodeLang}
-                      onChange={(e) => setDraftCodeLang(e.target.value)}
-                      className="bg-ground border border-ink text-xs px-2 py-0.5 focus:outline-none"
-                    >
-                      <option value="java">Java</option>
-                      <option value="typescript">TypeScript</option>
-                      <option value="sql">SQL</option>
-                      <option value="python">Python</option>
-                      <option value="bash">Bash</option>
-                      <option value="dockerfile">Dockerfile</option>
-                    </select>
-                  </div>
-                  <textarea
-                    rows={5}
-                    value={draftCode}
-                    onChange={(e) => setDraftCode(e.target.value)}
-                    className="w-full bg-ground border border-ink p-3 font-mono text-xs text-ink focus:outline-none leading-relaxed"
-                    placeholder="// Paste formatted code here..."
+                  <ProblemBlocksEditor
+                    blocks={draftCodeBlocks}
+                    onChange={setDraftCodeBlocks}
+                    defaultLanguage={draftCodeLang}
                   />
-
-                  {draftCode.trim() && (
-                    <div className="mt-3">
-                      <span className="font-mono text-[10px] text-ink-quiet uppercase tracking-wider block mb-1">
-                        Live VS Code Preview:
-                      </span>
-                      <CodeBox
-                        code={draftCode}
-                        language={draftCodeLang}
-                        filename={`preview.${draftCodeLang}`}
-                      />
-                    </div>
-                  )}
                 </div>
 
                 {/* Modular Options: Media URLs */}
@@ -543,12 +516,12 @@ export const CategoryWorkspace: React.FC<CategoryWorkspaceProps> = ({
                   {currentTopic.explanation}
                 </div>
 
-                {/* VS Code Syntax-Highlighted Code Box */}
+                {/* Modular Multi-Problem Solutions / Code Boxes */}
                 {currentTopic.codeSnippet && (
-                  <CodeBox
-                    code={currentTopic.codeSnippet}
-                    language={currentTopic.codeLanguage || 'java'}
-                    filename={`${currentTopic.categoryId}.${currentTopic.codeLanguage || 'java'}`}
+                  <MultiCodeViewer
+                    blocks={parseCodeBlocks(currentTopic.codeSnippet, currentTopic.codeLanguage || 'java')}
+                    defaultCategorySlug={currentTopic.categoryId}
+                    defaultLanguage={currentTopic.codeLanguage || 'java'}
                   />
                 )}
 

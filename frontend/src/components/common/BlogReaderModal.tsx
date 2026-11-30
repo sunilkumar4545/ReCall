@@ -2,7 +2,8 @@ import React from 'react';
 import { X, Video, FileText, Trash2, ArrowUpRight } from 'lucide-react';
 import { RecallEntry } from '@/types';
 import { authApi } from '@/services/authApi';
-import { CodeBox } from './CodeBox';
+import { MultiCodeViewer } from './MultiCodeViewer';
+import { parseCodeBlocks } from '@/utils/codeBlockUtils';
 
 interface BlogReaderModalProps {
   entry: RecallEntry | null;
@@ -105,12 +106,12 @@ export const BlogReaderModal: React.FC<BlogReaderModalProps> = ({
           {entry.explanation}
         </div>
 
-        {/* VS Code Syntax-Highlighted Code Box */}
+        {/* Multi-Problem Code Boxes / VS Code Syntax-Highlighted Canvas */}
         {entry.codeSnippet && (
-          <CodeBox
-            code={entry.codeSnippet}
-            language={entry.codeLanguage || 'java'}
-            filename={`${entry.categoryId}.${entry.codeLanguage || 'java'}`}
+          <MultiCodeViewer
+            blocks={parseCodeBlocks(entry.codeSnippet, entry.codeLanguage || 'java')}
+            defaultCategorySlug={entry.categoryId}
+            defaultLanguage={entry.codeLanguage || 'java'}
           />
         )}
 

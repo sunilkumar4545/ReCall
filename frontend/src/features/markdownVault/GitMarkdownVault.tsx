@@ -16,7 +16,6 @@ import {
   ArrowRight,
   Copy,
   Check,
-  Code,
   GitBranch,
 } from 'lucide-react';
 import { localNotesApi, CreateNotePayload } from '@/services/localNotesApi';
@@ -25,7 +24,8 @@ import { NewLocalMarkdownModal } from './NewLocalMarkdownModal';
 import { UploadMarkdownModal } from './UploadMarkdownModal';
 import { RawMarkdownModal } from './RawMarkdownModal';
 import { DeleteConfirmModal } from '@/components/common/DeleteConfirmModal';
-import { CodeBox } from '@/components/common/CodeBox';
+import { MultiCodeViewer } from '@/components/common/MultiCodeViewer';
+import { parseCodeBlocks } from '@/utils/codeBlockUtils';
 import { ThemeToggle } from '@/components/common/ThemeToggle';
 
 interface GitMarkdownVaultProps {
@@ -364,24 +364,13 @@ export const GitMarkdownVault: React.FC<GitMarkdownVaultProps> = ({
               {activeNote.explanation}
             </div>
 
-            {/* Code Box */}
+            {/* Multi-Problem / Code Box */}
             {activeNote.codeSnippet && (
-              <div className="my-8">
-                <div className="flex items-center justify-between font-mono text-xs mb-2">
-                  <span className="font-bold uppercase tracking-wider flex items-center gap-1">
-                    <Code className="w-3.5 h-3.5" />
-                    <span>Implementation Snippet</span>
-                  </span>
-                  <span className="tech-pill text-[10px]">
-                    {activeNote.codeLanguage || 'code'}
-                  </span>
-                </div>
-                <CodeBox
-                  code={activeNote.codeSnippet}
-                  language={activeNote.codeLanguage || 'java'}
-                  filename={activeNote.filename}
-                />
-              </div>
+              <MultiCodeViewer
+                blocks={parseCodeBlocks(activeNote.codeSnippet, activeNote.codeLanguage || 'java')}
+                defaultCategorySlug={activeNote.category}
+                defaultLanguage={activeNote.codeLanguage || 'java'}
+              />
             )}
 
             {/* Sequential Prev/Next Reading Footer */}

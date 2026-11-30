@@ -2,6 +2,19 @@
 // ReCall by sunil4224 – Core Types
 // ==============================================================================
 
+export type ProblemDifficulty = 'Easy' | 'Medium' | 'Hard';
+
+export interface CodeBlockItem {
+  id: string;
+  title: string;              // e.g. "Problem 1: Two Sum", "Approach 1: Hash Map"
+  language: string;           // "java", "python", "cpp", "typescript", etc.
+  code: string;               // Source code snippet
+  explanation?: string;       // Problem approach, intuition, edge cases
+  timeComplexity?: string;    // e.g. "O(N)"
+  spaceComplexity?: string;   // e.g. "O(N)" or "O(1)"
+  difficulty?: ProblemDifficulty;
+}
+
 export interface Category {
   id: string;
   name: string;
