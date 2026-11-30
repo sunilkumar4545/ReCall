@@ -42,6 +42,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
   const inputRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const [queryInput, setQueryInput] = useState('');
+  const [locale, setLocale] = useState<'en' | 'tech'>('en');
 
   // Handle Ctrl+K / Cmd+K keyboard shortcut to focus search
   useEffect(() => {
@@ -83,12 +84,48 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
       ref={containerRef}
       className="relative w-full pt-4 pb-12 px-6 sm:px-10 max-w-7xl mx-auto"
     >
-      {/* Top Technical Navigation Bar (Exact Koval SEO style with Theme Toggle) */}
+      {/* Top Technical Navigation Bar (Exact Koval SEO style with Brand on Left) */}
       <header className="flex flex-wrap items-center justify-between gap-4 pb-8 pt-2 border-b border-ink-hairline">
-        {/* Left Navigation Pills */}
-        <div className="flex flex-wrap items-center gap-1.5 font-mono text-[11px]">
-          <span className="tech-pill-black" data-tour="brand">recall.sunil4224</span>
+        {/* Left Side: Brand Logo & Creator Avatar Badge */}
+        <div className="flex items-center gap-3">
           <button
+            type="button"
+            onClick={onOpenCreatorModal}
+            className="flex items-center gap-2.5 group cursor-pointer text-left focus:outline-none"
+            title="View Creator & System Architect Profile"
+          >
+            <div className="w-8 h-8 border-2 border-ink flex items-center justify-center p-0.5 bg-ground overflow-hidden shadow-brutalist-sm group-hover:shadow-brutalist transition-all">
+              <img
+                src="/sunil-avatar.jpg"
+                alt="Sunil - Creator & Architect"
+                className="w-full h-full object-cover grayscale contrast-125 group-hover:grayscale-0 transition-all duration-300"
+              />
+            </div>
+            <div className="flex flex-col">
+              <span className="font-sans font-black tracking-tight text-base text-ink uppercase leading-none">
+                RECALL
+              </span>
+              <span className="font-mono text-[9px] text-ink-quiet tracking-wider font-semibold group-hover:text-ink transition-colors">
+                BY SUNIL4224
+              </span>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenCreatorModal}
+            className="tech-pill-black hover:bg-neutral-800 transition-colors hidden md:inline-flex cursor-pointer"
+            data-tour="brand"
+            title="System Architecture & Creator Info"
+          >
+            recall.sunil4224
+          </button>
+        </div>
+
+        {/* Right Side: Active Navigation & Control Pills */}
+        <div className="flex flex-wrap items-center gap-1.5 font-mono text-[11px]">
+          <button
+            type="button"
             onClick={onStartTour || startProductTour}
             className="tech-pill hover:bg-ink hover:text-ground cursor-pointer flex items-center gap-1 transition-colors"
             data-tour="how-it-works"
@@ -97,130 +134,130 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
             <span>/ how-it-works</span>
             <span className="text-[9px] px-1 bg-ink text-ground rounded-xs font-mono font-bold">tour</span>
           </button>
-          <a href="#knowledge-base" className="tech-pill">
-            / blog
-          </a>
+
           <button
+            type="button"
+            onClick={() => {
+              const target = document.getElementById('knowledge-base');
+              if (target) target.scrollIntoView({ behavior: 'smooth' });
+            }}
+            className="tech-pill hover:bg-ink hover:text-ground cursor-pointer transition-colors"
+            title="Jump to saved notes and knowledge base"
+          >
+            / blog
+          </button>
+
+          <button
+            type="button"
             onClick={onOpenJobRadar}
             data-tour="job-radar"
-            className="tech-pill flex items-center gap-1 font-semibold hover:bg-ink hover:text-ground cursor-pointer"
+            className="tech-pill flex items-center gap-1 font-semibold hover:bg-ink hover:text-ground cursor-pointer transition-colors"
+            title="Open Real-Time Telegram Job Radar"
           >
             <span className="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse"></span>
             <span>/ job-radar</span>
           </button>
+
           <button
+            type="button"
             onClick={onOpenMarkdownVault}
             data-tour="markdown-vault"
-            className="tech-pill flex items-center gap-1 font-semibold hover:bg-ink hover:text-ground cursor-pointer"
+            className="tech-pill flex items-center gap-1 font-semibold hover:bg-ink hover:text-ground cursor-pointer transition-colors"
             title="Local Git-Backed Markdown Vault (Zero-DB / 0 CU-hrs)"
           >
             <FolderGit2 className="w-3.5 h-3.5" />
             <span>/ markdown-vault</span>
             <span className="text-[9px] px-1 bg-ink text-ground rounded-xs font-bold">zero-db</span>
           </button>
-        </div>
 
-        {/* Right Header Navigation, Theme Toggle & Geometric Logo */}
-        <div className="flex items-center gap-4 sm:gap-6">
-          <div className="flex items-center gap-2 font-mono text-[11px]">
-            {/* Simple Good-Looking Theme Toggle */}
-            <ThemeToggle />
+          {/* Simple Good-Looking Theme Toggle */}
+          <ThemeToggle />
 
-            {/* Storage Quota Trigger */}
-            {onOpenStorageModal && (
-              <button
-                onClick={onOpenStorageModal}
-                data-tour="storage"
-                className="tech-pill hover:bg-ink hover:text-ground flex items-center gap-1 font-semibold"
-                title="View live Neon DB & Backblaze B2 storage capacity"
-              >
-                <HardDrive className="w-3 h-3" />
-                <span>storage</span>
-              </button>
-            )}
+          {/* Storage Quota Trigger */}
+          {onOpenStorageModal && (
+            <button
+              type="button"
+              onClick={onOpenStorageModal}
+              data-tour="storage"
+              className="tech-pill hover:bg-ink hover:text-ground flex items-center gap-1 font-semibold cursor-pointer transition-colors"
+              title="View live Neon DB & Backblaze B2 storage capacity"
+            >
+              <HardDrive className="w-3 h-3" />
+              <span>storage</span>
+            </button>
+          )}
 
-            {/* AI Tutor Trigger */}
-            {onOpenAiTutor && (
-              <button
-                onClick={onOpenAiTutor}
-                data-tour="ai-tutor"
-                className="tech-pill-black hover:bg-neutral-800 flex items-center gap-1 font-semibold text-[11px]"
-                title="Open AI Tutor & Interview Mentor (Ctrl+J)"
-              >
-                <Bot className="w-3 h-3 text-ground" />
-                <span>ai tutor</span>
-              </button>
-            )}
+          {/* AI Tutor Trigger */}
+          {onOpenAiTutor && (
+            <button
+              type="button"
+              onClick={onOpenAiTutor}
+              data-tour="ai-tutor"
+              className="tech-pill-black hover:bg-neutral-800 flex items-center gap-1 font-semibold text-[11px] cursor-pointer transition-colors"
+              title="Open AI Tutor & Interview Mentor (Ctrl+J)"
+            >
+              <Bot className="w-3 h-3 text-ground" />
+              <span>ai tutor</span>
+            </button>
+          )}
 
-            <span className="tech-pill">/ en</span>
-
-            {/* Auth Actions: Login or User Badge + Admin Controls + Logout */}
-            {!currentUser ? (
-              <button
-                onClick={onOpenLoginModal}
-                className="tech-pill-black hover:bg-neutral-800 flex items-center gap-1 font-semibold text-[11px]"
-                title="Authenticate as Administrator"
-              >
-                <Key className="w-3 h-3 text-ground" />
-                <span>/ login</span>
-              </button>
-            ) : (
-              <div className="flex items-center gap-1.5">
-                {currentUser.role === 'ROLE_ADMIN' && onOpenAdminUsers && (
-                  <button
-                    onClick={onOpenAdminUsers}
-                    className="tech-pill-black flex items-center gap-1 text-[10px] font-bold border border-ink hover:bg-neutral-800 transition-colors"
-                    title="Open Dedicated Admin Control Panel, User Stats & Operations Stream"
-                  >
-                    <Shield className="w-2.5 h-2.5 text-ground" />
-                    <span>/ admin-panel</span>
-                  </button>
-                )}
-
-                <span
-                  className="tech-pill-black text-[10px] px-2 py-0.5 flex items-center gap-1"
-                  title={`Logged in as ${currentUser.username} (${currentUser.role})`}
-                >
-                  <User className="w-2.5 h-2.5" />
-                  <span>{currentUser.username}</span>
-                </span>
-
-                {onLogout && (
-                  <button
-                    onClick={onLogout}
-                    className="tech-pill text-[10px] hover:bg-red-50 hover:text-red-600 transition-colors"
-                    title="Sign Out of Session"
-                  >
-                    <LogOut className="w-2.5 h-2.5" />
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
-
-          {/* Geometric Brand Logo & Creator Avatar Badge */}
+          {/* Active Locale/Encoding Selector */}
           <button
             type="button"
-            onClick={onOpenCreatorModal}
-            className="flex items-center gap-2.5 group cursor-pointer text-left focus:outline-none"
-            title="View Creator & System Architect Profile"
+            onClick={() => setLocale((prev) => (prev === 'en' ? 'tech' : 'en'))}
+            className="tech-pill hover:bg-ink hover:text-ground cursor-pointer transition-colors"
+            title="Toggle Locale / Encoding: English (UTF-8) / Technical"
           >
-            <div className="w-7 h-7 border-2 border-ink flex items-center justify-center p-0.5 bg-ground overflow-hidden shadow-brutalist-sm group-hover:shadow-brutalist transition-all">
-              <img
-                src="/sunil-avatar.jpg"
-                alt="Sunil - Creator & Architect"
-                className="w-full h-full object-cover grayscale contrast-125 group-hover:grayscale-0 transition-all duration-300"
-              />
-            </div>
-            <div className="flex flex-col">
-              <span className="font-sans font-black tracking-tight text-base text-ink uppercase leading-none hidden sm:inline">
-                RECALL
-              </span>
-              <span className="font-mono text-[9px] text-ink-quiet tracking-wider font-semibold group-hover:text-ink transition-colors hidden sm:inline">
-                BY SUNIL4224
-              </span>
-            </div>
+            / {locale}
           </button>
+
+          {/* Auth Actions: Login or User Badge + Admin Controls + Logout */}
+          {!currentUser ? (
+            <button
+              type="button"
+              onClick={onOpenLoginModal}
+              className="tech-pill-black hover:bg-neutral-800 flex items-center gap-1 font-semibold text-[11px] cursor-pointer transition-colors"
+              title="Authenticate as Administrator"
+            >
+              <Key className="w-3 h-3 text-ground" />
+              <span>/ login</span>
+            </button>
+          ) : (
+            <div className="flex items-center gap-1.5">
+              {currentUser.role === 'ROLE_ADMIN' && onOpenAdminUsers && (
+                <button
+                  type="button"
+                  onClick={onOpenAdminUsers}
+                  className="tech-pill-black flex items-center gap-1 text-[10px] font-bold border border-ink hover:bg-neutral-800 transition-colors cursor-pointer"
+                  title="Open Dedicated Admin Control Panel"
+                >
+                  <Shield className="w-2.5 h-2.5 text-ground" />
+                  <span>/ admin-panel</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={currentUser.role === 'ROLE_ADMIN' ? onOpenAdminUsers : onOpenCreatorModal}
+                className="tech-pill-black text-[10px] px-2 py-0.5 flex items-center gap-1 hover:bg-neutral-800 transition-colors cursor-pointer"
+                title={`Logged in as ${currentUser.username} (${currentUser.role}) - Click to open settings`}
+              >
+                <User className="w-2.5 h-2.5" />
+                <span>{currentUser.username}</span>
+              </button>
+
+              {onLogout && (
+                <button
+                  type="button"
+                  onClick={onLogout}
+                  className="tech-pill text-[10px] hover:bg-red-50 hover:text-red-600 transition-colors cursor-pointer"
+                  title="Sign Out of Session"
+                >
+                  <LogOut className="w-2.5 h-2.5" />
+                </button>
+              )}
+            </div>
+          )}
         </div>
       </header>
 
