@@ -42,6 +42,7 @@ export const BlogDashboard: React.FC<BlogDashboardProps> = ({
 
   // Blog list state
   const [blogs, setBlogs] = useState<BlogSummaryItem[]>([]);
+  const [systemCategories, setSystemCategories] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
@@ -94,6 +95,16 @@ export const BlogDashboard: React.FC<BlogDashboardProps> = ({
       }));
 
       setBlogs(mapped);
+
+      // Fetch dynamic categories from database
+      try {
+        const catList = await api.getCategories();
+        if (catList && catList.length > 0) {
+          setSystemCategories(catList.map((c) => c.name));
+        }
+      } catch (catErr) {
+        console.warn('Could not load categories:', catErr);
+      }
     } catch (err) {
       console.error('Failed to load blogs:', err);
     } finally {
@@ -223,18 +234,17 @@ export const BlogDashboard: React.FC<BlogDashboardProps> = ({
     );
   }
 
-  const categories = [
-    'all',
-    'Engineering',
-    'DSA & Algorithms',
-    'System Design',
-    'DevOps & Cloud',
-    'AI & Machine Learning',
-    'Productivity',
-  ];
+  // Dynamically derive all categories from database categories and existing blogs
+  const categories = Array.from(
+    new Set([
+      'all',
+      ...systemCategories,
+      ...(blogs.map((b) => b.category).filter(Boolean) as string[]),
+    ])
+  );
 
   const filteredBlogs = blogs.filter((b) => {
-    if (selectedCategory !== 'all' && b.category !== selectedCategory) return false;
+    if (selectedCategory !== 'all' && b.category?.toLowerCase() !== selectedCategory.toLowerCase()) return false;
     return true;
   });
 

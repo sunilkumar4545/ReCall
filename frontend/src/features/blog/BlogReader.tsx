@@ -149,7 +149,7 @@ export const BlogReader: React.FC<BlogReaderProps> = ({
           <div className="mb-10 pb-8 border-b border-ink-hairline">
             <div className="flex items-center gap-2 mb-4">
               <span className="px-2 py-0.5 rounded text-[11px] font-mono uppercase bg-light text-ink border border-ink-hairline">
-                {blog.category || 'Engineering'}
+                {blog.category || 'General'}
               </span>
               {blog.savingsPercentage && blog.savingsPercentage > 0 ? (
                 <span className="flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-mono text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border border-emerald-500/30">

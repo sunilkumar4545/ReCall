@@ -95,6 +95,9 @@ public class BlogDocumentEntity {
     @Builder.Default
     private Long compressedSizeBytes = 0L;
 
+    @Column(name = "compressed_data")
+    private byte[] compressedData;
+
     @Column
     @Builder.Default
     private Integer revision = 1;

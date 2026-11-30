@@ -56,8 +56,9 @@ export const BlogEditor: React.FC<BlogEditorProps> = ({
 
   const [docId, setDocId] = useState<number | undefined>(initialBlog?.id);
   const [title, setTitle] = useState(initialBlog?.title || '');
-  const [category, setCategory] = useState(initialBlog?.category || 'Engineering');
-  const [author] = useState(defaultAuthor);
+  const [category, setCategory] = useState(initialBlog?.category || 'General');
+  const [author, setAuthor] = useState(defaultAuthor);
+  const [availableCategories, setAvailableCategories] = useState<string[]>([]);
   const [blocks, setBlocks] = useState<BlogBlock[]>(
     initialBlog?.blocks && initialBlog.blocks.length > 0
       ? initialBlog.blocks
@@ -69,6 +70,42 @@ export const BlogEditor: React.FC<BlogEditorProps> = ({
           },
         ]
   );
+
+  // Sync state when initialBlog prop changes (e.g. clicking different blogs or New Blog)
+  useEffect(() => {
+    if (initialBlog) {
+      setDocId(initialBlog.id);
+      setTitle(initialBlog.title || '');
+      setCategory(initialBlog.category || 'General');
+      setAuthor(initialBlog.author || currentUser?.username || 'Guest');
+      if (initialBlog.blocks && initialBlog.blocks.length > 0) {
+        setBlocks(initialBlog.blocks);
+      } else {
+        setBlocks([{ id: `block-${Date.now()}`, type: 'paragraph', content: '' }]);
+      }
+    } else {
+      setDocId(undefined);
+      setTitle('');
+      setCategory('General');
+      setAuthor(currentUser?.username || 'Guest');
+      setBlocks([{ id: `block-${Date.now()}`, type: 'paragraph', content: '' }]);
+    }
+  }, [initialBlog]);
+
+  // Load active categories dynamically from database
+  useEffect(() => {
+    let isMounted = true;
+    api.getCategories().then((cats) => {
+      if (isMounted && cats && cats.length > 0) {
+        setAvailableCategories(cats.map((c) => c.name));
+      }
+    }).catch((err) => {
+      console.warn('Failed to load categories in editor:', err);
+    });
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   // Live save & compression status
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('saved');
@@ -453,7 +490,7 @@ export const BlogEditor: React.FC<BlogEditorProps> = ({
       </header>
 
       {/* Editor Canvas Container - Notion Clean Workspace with Proper Margin Offset */}
-      <main className="flex-1 w-full max-w-3xl mx-auto px-8 sm:px-14 py-10">
+      <main className="flex-1 w-full max-w-3xl mx-auto px-12 sm:px-20 py-10">
         {/* Document Header & Title */}
         <div className="mb-8">
           <input
@@ -472,18 +509,19 @@ export const BlogEditor: React.FC<BlogEditorProps> = ({
             </div>
             <span>•</span>
             <div className="flex items-center gap-1.5">
-              <select
+              <input
+                type="text"
+                list="blog-categories-datalist"
                 value={category}
                 onChange={(e) => setCategory(e.target.value)}
-                className="bg-transparent border border-ink-hairline rounded px-2 py-0.5 text-xs text-ink focus:outline-none cursor-pointer"
-              >
-                <option value="Engineering" className="bg-ground text-ink">Engineering</option>
-                <option value="DSA & Algorithms" className="bg-ground text-ink">DSA & Algorithms</option>
-                <option value="System Design" className="bg-ground text-ink">System Design</option>
-                <option value="DevOps & Cloud" className="bg-ground text-ink">DevOps & Cloud</option>
-                <option value="AI & Machine Learning" className="bg-ground text-ink">AI & Machine Learning</option>
-                <option value="Productivity" className="bg-ground text-ink">Productivity</option>
-              </select>
+                placeholder="Category"
+                className="bg-light/60 border border-ink-hairline rounded px-2.5 py-0.5 text-xs text-ink focus:outline-none focus:border-ink w-36 font-sans transition-colors placeholder:text-ink-quiet/50"
+              />
+              <datalist id="blog-categories-datalist">
+                {Array.from(new Set(['General', ...availableCategories])).map((cat) => (
+                  <option key={cat} value={cat} />
+                ))}
+              </datalist>
             </div>
             <span>•</span>
             <span>{wordCount} words</span>
@@ -500,10 +538,10 @@ export const BlogEditor: React.FC<BlogEditorProps> = ({
             return (
               <div
                 key={block.id}
-                className="group relative flex items-start gap-1 py-0.5"
+                className="group relative flex items-start py-0.5"
               >
-                {/* Left Action Gutter - strictly placed in negative margin outside text boundary */}
-                <div className="absolute -left-12 top-1.5 w-10 flex items-center justify-end gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity select-none shrink-0">
+                {/* Left Action Gutter - strictly placed in negative margin to the left of the block */}
+                <div className="absolute right-full top-1.5 mr-2 flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity select-none shrink-0 z-10">
                   <button
                     type="button"
                     onClick={() => addBlockAfter(block.id, 'paragraph')}
