@@ -18,6 +18,7 @@ interface HeroSectionProps {
   currentUser?: AuthUser | null;
   onOpenLoginModal?: () => void;
   onOpenAdminUsers?: () => void;
+  onOpenCreatorModal?: () => void;
   onLogout?: () => void;
 }
 
@@ -33,6 +34,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
   currentUser,
   onOpenLoginModal,
   onOpenAdminUsers,
+  onOpenCreatorModal,
   onLogout,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -196,15 +198,29 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
             )}
           </div>
 
-          {/* Geometric Logo */}
-          <div className="flex items-center gap-2.5">
-            <div className="w-6 h-6 border-2 border-ink flex items-center justify-center p-0.5">
-              <div className="w-full h-full bg-ink"></div>
+          {/* Geometric Brand Logo & Creator Avatar Badge */}
+          <button
+            type="button"
+            onClick={onOpenCreatorModal}
+            className="flex items-center gap-2.5 group cursor-pointer text-left focus:outline-none"
+            title="View Creator & System Architect Profile"
+          >
+            <div className="w-7 h-7 border-2 border-ink flex items-center justify-center p-0.5 bg-ground overflow-hidden shadow-brutalist-sm group-hover:shadow-brutalist transition-all">
+              <img
+                src="/sunil-avatar.jpg"
+                alt="Sunil - Creator & Architect"
+                className="w-full h-full object-cover grayscale contrast-125 group-hover:grayscale-0 transition-all duration-300"
+              />
             </div>
-            <span className="font-sans font-black tracking-tight text-base text-ink uppercase hidden sm:inline">
-              RECALL BY SUNIL4224
-            </span>
-          </div>
+            <div className="flex flex-col">
+              <span className="font-sans font-black tracking-tight text-base text-ink uppercase leading-none hidden sm:inline">
+                RECALL
+              </span>
+              <span className="font-mono text-[9px] text-ink-quiet tracking-wider font-semibold group-hover:text-ink transition-colors hidden sm:inline">
+                BY SUNIL4224
+              </span>
+            </div>
+          </button>
         </div>
       </header>
 

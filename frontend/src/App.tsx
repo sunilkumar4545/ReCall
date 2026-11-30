@@ -18,6 +18,8 @@ import { api, ApiRecallEntry, API_BASE_URL, pingBackendWarmup } from './services
 import { authApi, AuthUser } from './services/authApi';
 import { LoginModal } from './components/auth/LoginModal';
 import { AdminUsersDrawer } from './components/admin/AdminUsersDrawer';
+import { CreatorModal } from './components/common/CreatorModal';
+import { PageMascot } from './components/common/PageMascot';
 import { Search, Plus, ArrowUpRight, Hash, X, BookOpen, HardDrive, Bot, FolderGit2, RefreshCw, Lock, Key } from 'lucide-react';
 
 // Mapper from backend API entry to frontend RecallEntry
@@ -72,6 +74,7 @@ export const App: React.FC = () => {
   const [isAiDrawerOpen, setIsAiDrawerOpen] = useState(false);
   const [isJobRadarOpen, setIsJobRadarOpen] = useState(false);
   const [isMarkdownVaultOpen, setIsMarkdownVaultOpen] = useState(false);
+  const [isCreatorModalOpen, setIsCreatorModalOpen] = useState(false);
 
   // Global keyboard shortcut: Ctrl+J / Cmd+J to toggle AI Tutor drawer
   useEffect(() => {
@@ -465,6 +468,7 @@ export const App: React.FC = () => {
           currentUser={currentUser}
           onOpenLoginModal={() => setIsLoginModalOpen(true)}
           onOpenAdminUsers={() => setIsAdminUsersOpen(true)}
+          onOpenCreatorModal={() => setIsCreatorModalOpen(true)}
           onLogout={handleLogout}
         />
 
@@ -836,12 +840,31 @@ export const App: React.FC = () => {
 
         {/* Minimal Footer */}
         <footer className="border-t border-ink-hairline py-8 px-6 sm:px-10 max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between font-mono text-[11px] text-ink-quiet gap-4">
-          <div>
-            RECALL BY SUNIL4224 / 2026 / ALL LOGS VERIFIED
-          </div>
+          <button
+            type="button"
+            onClick={() => setIsCreatorModalOpen(true)}
+            className="flex items-center gap-2.5 hover:text-ink transition-colors cursor-pointer text-left focus:outline-none"
+            title="View System Architect & Creator Profile"
+          >
+            <div className="w-5 h-5 border border-ink overflow-hidden bg-ground">
+              <img
+                src="/sunil-avatar.jpg"
+                alt="Sunil - Creator"
+                className="w-full h-full object-cover grayscale"
+              />
+            </div>
+            <span>RECALL BY SUNIL4224 / 2026 / ALL LOGS VERIFIED</span>
+          </button>
           <div className="flex items-center gap-4">
             <a href="#how-it-works" className="hover:text-ink">/ system-design</a>
-            <a href="#github" className="hover:text-ink">/ open-source</a>
+            <a
+              href="https://github.com/sunilkumar4545/ReCall"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hover:text-ink"
+            >
+              / open-source
+            </a>
             <a href="#swagger" className="hover:text-ink">/ api-docs</a>
           </div>
         </footer>
@@ -905,6 +928,23 @@ export const App: React.FC = () => {
           isOpen={isAdminUsersOpen}
           onClose={() => setIsAdminUsersOpen(false)}
           currentUser={currentUser}
+        />
+
+        {/* Modal: Creator & System Architect Profile */}
+        <CreatorModal
+          isOpen={isCreatorModalOpen}
+          onClose={() => setIsCreatorModalOpen(false)}
+          onStartTour={startProductTour}
+        />
+
+        {/* Interactive Companion / Page Mascot (Inspired by nilbuild/page-mascot) */}
+        <PageMascot
+          onOpenCreatorModal={() => setIsCreatorModalOpen(true)}
+          onOpenAiTutor={() => {
+            if (!currentUser) setIsLoginModalOpen(true);
+            else setIsAiDrawerOpen(true);
+          }}
+          onStartTour={startProductTour}
         />
 
         {/* Floating AI Tutor Quick Trigger Button */}

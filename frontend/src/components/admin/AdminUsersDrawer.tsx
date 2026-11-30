@@ -386,6 +386,13 @@ export const AdminUsersDrawer: React.FC<AdminUsersDrawerProps> = ({
             >
               <div className="space-y-1">
                 <div className="flex items-center gap-2">
+                  {isPrimaryAdmin && (
+                    <img
+                      src="/sunil-avatar.jpg"
+                      alt="Primary Admin Sunil"
+                      className="w-4 h-4 object-cover border border-ink"
+                    />
+                  )}
                   <span className="font-bold text-ink">@{u.username}</span>
                   <span className={`text-[9px] px-1.5 py-0.5 font-bold ${roleClass}`}>
                     {roleLabel}
