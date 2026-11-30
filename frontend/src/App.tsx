@@ -920,17 +920,11 @@ export const App: React.FC = () => {
         <CreatorModal
           isOpen={isCreatorModalOpen}
           onClose={() => setIsCreatorModalOpen(false)}
-          onStartTour={startProductTour}
         />
 
-        {/* Interactive Companion / Page Mascot (Inspired by nilbuild/page-mascot) */}
+        {/* Interactive Companion / Page Mascot */}
         <PageMascot
           onOpenCreatorModal={() => setIsCreatorModalOpen(true)}
-          onOpenAiTutor={() => {
-            if (!currentUser) setIsLoginModalOpen(true);
-            else setIsAiDrawerOpen(true);
-          }}
-          onStartTour={startProductTour}
         />
 
         {/* Floating AI Tutor Quick Trigger Button */}

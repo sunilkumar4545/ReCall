@@ -1,16 +1,14 @@
 import React, { useEffect, useState } from 'react';
-import { X, ExternalLink, Sparkles, Terminal, Code2, Cpu, ShieldCheck, Compass } from 'lucide-react';
+import { X, ExternalLink, Sparkles, Terminal, Code2, Cpu, ShieldCheck } from 'lucide-react';
 
 interface CreatorModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onStartTour?: () => void;
 }
 
 export const CreatorModal: React.FC<CreatorModalProps> = ({
   isOpen,
   onClose,
-  onStartTour,
 }) => {
   const [activePhoto, setActivePhoto] = useState<'photo' | 'mascot'>('photo');
 
@@ -146,7 +144,7 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
             </div>
 
             {/* Action Buttons */}
-            <div className="mt-6 pt-4 border-t border-ink-hairline flex flex-wrap items-center gap-2 font-mono text-xs">
+            <div className="mt-6 pt-4 border-t border-ink-hairline flex items-center justify-between font-mono text-xs">
               <a
                 href="https://github.com/sunilkumar4545/ReCall"
                 target="_blank"
@@ -157,19 +155,9 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
                 <ExternalLink className="w-3 h-3" />
               </a>
 
-              {onStartTour && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    onClose();
-                    setTimeout(onStartTour, 150);
-                  }}
-                  className="tech-pill px-3 py-1.5 flex items-center gap-1.5 hover:bg-ink hover:text-ground transition-colors"
-                >
-                  <Compass className="w-3 h-3" />
-                  <span>Interactive Tour</span>
-                </button>
-              )}
+              <span className="text-[10px] text-ink-quiet">
+                SYSTEM VERIFIED // 2026
+              </span>
             </div>
           </div>
         </div>
