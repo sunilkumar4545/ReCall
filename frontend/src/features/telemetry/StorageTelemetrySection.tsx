@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Database, Cloud, ShieldCheck, RefreshCw, HardDrive, ArrowDownRight, Layers, Trash2 } from 'lucide-react';
-import { api, StorageStats } from '../../services/api';
+import { api, StorageStats, API_BASE_URL } from '../../services/api';
 
 interface StorageTelemetrySectionProps {
   entriesCount?: number;
@@ -21,7 +21,12 @@ export const StorageTelemetrySection: React.FC<StorageTelemetrySectionProps> = (
       setStats(data);
     } catch (err: any) {
       console.error('Failed to load storage telemetry:', err);
-      setError('Could not reach backend telemetry service at http://localhost:8080/api/storage/stats');
+      const isLocal = API_BASE_URL.includes('localhost') || API_BASE_URL.includes('127.0.0.1');
+      setError(
+        isLocal
+          ? `Could not reach backend telemetry service at ${API_BASE_URL}/storage/stats`
+          : `Could not reach cloud telemetry service at ${API_BASE_URL}/storage/stats (service may still be waking up)`
+      );
     } finally {
       setLoading(false);
     }

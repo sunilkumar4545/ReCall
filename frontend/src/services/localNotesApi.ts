@@ -4,10 +4,9 @@
 
 import axios from 'axios';
 import { LocalMarkdownNote, loadBundledNotes } from '../features/markdownVault/markdownParser';
+import { API_BASE_URL as ROOT_API_BASE } from './api';
 
-const RAW_API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:8080').replace(/\/+$/, '');
-const CLEAN_API_BASE = RAW_API_URL.endsWith('/api') ? RAW_API_URL : `${RAW_API_URL}/api`;
-const API_BASE_URL = `${CLEAN_API_BASE}/local-notes`;
+const API_BASE_URL = `${ROOT_API_BASE}/local-notes`;
 
 export interface CreateNotePayload {
   title: string;
@@ -34,7 +33,7 @@ export const localNotesApi = {
    */
   async getNotesData(): Promise<LocalNotesDataResponse> {
     try {
-      const res = await axios.get(API_BASE_URL, { timeout: 3000 });
+      const res = await axios.get(API_BASE_URL, { timeout: 15000 });
       if (res.data && Array.isArray(res.data.notes)) {
         const fetchedNotes = res.data.notes;
         const finalNotes = fetchedNotes.length > 0 ? fetchedNotes : loadBundledNotes();

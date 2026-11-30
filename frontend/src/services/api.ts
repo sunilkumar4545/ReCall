@@ -1,16 +1,51 @@
 import axios from 'axios';
 
-// Backend Base URL: dynamically supports Vercel / Netlify / Cloud deployments
-const RAW_API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:8080').replace(/\/+$/, '');
-export const API_BASE_URL = RAW_API_URL.endsWith('/api') ? RAW_API_URL : `${RAW_API_URL}/api`;
+// Backend Base URL: dynamically resolves localhost for local development,
+// and automatically falls back to the live Render cloud backend for mobile / other devices / Vercel.
+export const getBackendBaseUrl = (): string => {
+  // 1. Explicit Vite env variable (set in .env or Vercel dashboard)
+  if (import.meta.env.VITE_API_URL) {
+    const raw = import.meta.env.VITE_API_URL.replace(/\/+$/, '');
+    return raw.endsWith('/api') ? raw : `${raw}/api`;
+  }
 
-const apiClient = axios.create({
+  // 2. Local development check (running in browser on localhost or 127.0.0.1)
+  if (typeof window !== 'undefined') {
+    const host = window.location.hostname;
+    if (host === 'localhost' || host === '127.0.0.1') {
+      return 'http://localhost:8080/api';
+    }
+  }
+
+  // 3. Fallback for mobile devices, other laptops, and cloud hosting (Vercel)
+  return 'https://recall-272j.onrender.com/api';
+};
+
+export const API_BASE_URL = getBackendBaseUrl();
+
+// 60-second timeout to seamlessly handle Render free tier cold-starts (typically 30-45s)
+export const apiClient = axios.create({
   baseURL: API_BASE_URL,
   headers: {
     'Content-Type': 'application/json',
   },
-  timeout: 10000,
+  timeout: 60000,
 });
+
+/**
+ * Asynchronously pings the backend health endpoint to initiate
+ * container bootup on Render Free Tier without blocking page render.
+ */
+export const pingBackendWarmup = (): void => {
+  try {
+    const healthUrl = API_BASE_URL.replace(/\/api$/, '') + '/api/health';
+    axios.get(healthUrl, { timeout: 15000 }).catch(() => {
+      // Ignored: silent background warmup
+    });
+  } catch {
+    // Ignore warmup exceptions
+  }
+};
 
 export interface ApiCategory {
   id: number;

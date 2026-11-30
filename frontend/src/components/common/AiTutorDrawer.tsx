@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { X, Send, Bot, BookOpen, RefreshCw, Terminal, Check, Copy, Cpu } from 'lucide-react';
-import { api } from '@/services/api';
+import { api, API_BASE_URL } from '@/services/api';
 import { AiChatMessage, AiTokenStats } from '@/types';
 
 interface AiTutorDrawerProps {
@@ -122,9 +122,10 @@ export const AiTutorDrawer: React.FC<AiTutorDrawerProps> = ({
     } catch (err: any) {
       console.error('AI Tutor request failed:', err);
       const isTimeout = err?.code === 'ECONNABORTED' || err?.message?.includes('timeout');
+      const isLocal = API_BASE_URL.includes('localhost') || API_BASE_URL.includes('127.0.0.1');
       const errorContent = isTimeout
-        ? "⏱️ **The AI tutor took longer than expected to synthesize the answer.**\n\nPlease try asking again or select one of the quick prompts above."
-        : `⚠️ **Could not connect to AI Tutor.**\n\n${err?.response?.data?.detail || err?.message || 'Please check that the Spring Boot backend is active on http://localhost:8080.'}`;
+        ? "⏱️ **The AI tutor took longer than expected to synthesize the answer.**\n\nThe backend or AI provider took over 60s. Please try asking your question again."
+        : `⚠️ **Could not connect to AI Tutor.**\n\n${err?.response?.data?.detail || err?.message || (isLocal ? `Please check that your Spring Boot backend is active at ${API_BASE_URL}.` : `The cloud backend at ${API_BASE_URL} might be waking up from idle sleep. Please try again in a few moments.`)}`;
 
       const errorMessage: AiChatMessage = {
         id: (Date.now() + 1).toString(),

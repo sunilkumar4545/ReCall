@@ -14,8 +14,8 @@ import { JobRadarWorkspace } from './features/jobRadar/JobRadarWorkspace';
 import { GitMarkdownVault } from './features/markdownVault/GitMarkdownVault';
 import { startProductTour } from './features/tour/productTour';
 import { Category, RecallEntry, TopicContent } from './types';
-import { api, ApiRecallEntry } from './services/api';
-import { Search, Plus, ArrowUpRight, Hash, X, BookOpen, HardDrive, Bot, FolderGit2 } from 'lucide-react';
+import { api, ApiRecallEntry, API_BASE_URL, pingBackendWarmup } from './services/api';
+import { Search, Plus, ArrowUpRight, Hash, X, BookOpen, HardDrive, Bot, FolderGit2, RefreshCw } from 'lucide-react';
 
 // Mapper from backend API entry to frontend RecallEntry
 const mapApiEntryToRecallEntry = (item: ApiRecallEntry): RecallEntry => ({
@@ -45,6 +45,8 @@ export const App: React.FC = () => {
   const [entries, setEntries] = useState<RecallEntry[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [isWakingUp, setIsWakingUp] = useState<boolean>(false);
+  const [retryAttempt, setRetryAttempt] = useState<number>(0);
 
   // Active filters and views
   const [activeTab, setActiveTab] = useState<string>('all');
@@ -74,15 +76,31 @@ export const App: React.FC = () => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
-  // Load all categories and entries from backend database
-  const loadData = useCallback(async () => {
-    try {
-      setLoading(true);
+  // Load all categories and entries from backend database with cold-start detection & auto-retry
+  const loadData = useCallback(async (attempt = 0) => {
+    // Initiate background warm-up ping for Render Free Tier container boot
+    pingBackendWarmup();
+
+    setLoading(true);
+    if (attempt === 0) {
       setErrorMsg(null);
+    }
+    setRetryAttempt(attempt);
+
+    // If response takes longer than 2.5s, Render is spinning up from idle state
+    const wakeTimer = setTimeout(() => {
+      setIsWakingUp(true);
+    }, 2500);
+
+    try {
       const [apiCategories, apiEntries] = await Promise.all([
         api.getCategories(),
         api.getEntries(),
       ]);
+
+      clearTimeout(wakeTimer);
+      setIsWakingUp(false);
+      setRetryAttempt(0);
 
       const formattedCategories: Category[] = [
         { id: 'all', name: 'all', slug: 'all' },
@@ -95,9 +113,27 @@ export const App: React.FC = () => {
 
       setCategories(formattedCategories);
       setEntries(apiEntries.map(mapApiEntryToRecallEntry));
+      setErrorMsg(null);
     } catch (err: any) {
+      clearTimeout(wakeTimer);
       console.error('Failed to load data from backend:', err);
-      setErrorMsg('Could not reach backend API at http://localhost:8080. Ensure the backend is running.');
+
+      // Auto-retry up to 2 times with a 3.5s delay if this is an initial cold-start failure
+      if (attempt < 2) {
+        setIsWakingUp(true);
+        setTimeout(() => {
+          loadData(attempt + 1);
+        }, 3500);
+        return;
+      }
+
+      setIsWakingUp(false);
+      const isLocal = API_BASE_URL.includes('localhost') || API_BASE_URL.includes('127.0.0.1');
+      if (isLocal) {
+        setErrorMsg(`Could not reach local backend at ${API_BASE_URL}. Ensure Spring Boot is running on port 8080.`);
+      } else {
+        setErrorMsg(`Could not reach cloud backend at ${API_BASE_URL}. Render free-tier might still be waking up. Click below to retry.`);
+      }
     } finally {
       setLoading(false);
     }
@@ -450,12 +486,37 @@ export const App: React.FC = () => {
             </div>
           </div>
 
+          {/* Cloud cold-start warning badge */}
+          {isWakingUp && loading && (
+            <div className="mb-6 p-4 border-2 border-amber-500 bg-amber-50 text-amber-900 font-mono text-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 animate-pulse">
+              <div className="flex items-center gap-2.5">
+                <span className="w-2.5 h-2.5 rounded-full bg-amber-500 animate-ping shrink-0" />
+                <div>
+                  <div className="font-bold uppercase tracking-wider text-[11px]">
+                    ⚡ Waking up Cloud Backend (Render Free Tier)
+                  </div>
+                  <div className="text-[10px] text-amber-800 opacity-90 mt-0.5">
+                    Render free instances spin down after 15m idle. Initial JVM bootup takes ~30-45s.
+                    {retryAttempt > 0 && ` (Auto-reconnecting attempt ${retryAttempt}/2...)`}
+                  </div>
+                </div>
+              </div>
+              <div className="text-[10px] bg-amber-100 border border-amber-300 px-2 py-1 font-mono shrink-0">
+                HOST: {API_BASE_URL}
+              </div>
+            </div>
+          )}
+
           {/* Error notification banner if backend is unreachable */}
-          {errorMsg && (
-            <div className="mb-6 p-4 border-2 border-red-500 bg-red-50 text-red-700 font-mono text-xs flex items-center justify-between">
-              <span>{errorMsg}</span>
-              <button onClick={loadData} className="tech-pill-black text-[10px]">
-                Retry Connection
+          {errorMsg && !isWakingUp && (
+            <div className="mb-6 p-4 border-2 border-red-500 bg-red-50 text-red-700 font-mono text-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <span className="w-2 h-2 rounded-full bg-red-500 shrink-0" />
+                <span>{errorMsg}</span>
+              </div>
+              <button onClick={() => loadData(0)} className="tech-pill-black text-[10px] flex items-center gap-1 shrink-0">
+                <RefreshCw className="w-3 h-3" />
+                <span>Retry Connection</span>
               </button>
             </div>
           )}
