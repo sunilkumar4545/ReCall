@@ -34,7 +34,7 @@ public class AuthServiceImpl implements AuthService {
     public AuthResponse login(LoginRequest request, String ipAddress) {
         String username = request.getUsername().trim();
 
-        UserEntity user = userRepository.findByUsername(username)
+        UserEntity user = userRepository.findByUsernameIgnoreCase(username)
                 .orElseThrow(() -> new BadRequestException("Invalid username or password."));
 
         if (!"ACTIVE".equalsIgnoreCase(user.getStatus())) {
@@ -68,7 +68,7 @@ public class AuthServiceImpl implements AuthService {
     @Override
     @Transactional(readOnly = true)
     public UserResponse getCurrentUser(String username) {
-        UserEntity user = userRepository.findByUsername(username)
+        UserEntity user = userRepository.findByUsernameIgnoreCase(username)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found with username: " + username));
 
         return UserResponse.builder()
@@ -88,7 +88,7 @@ public class AuthServiceImpl implements AuthService {
     @Transactional
     public void logActivity(String username, String action, String details, String ipAddress) {
         try {
-            Long userId = userRepository.findByUsername(username).map(UserEntity::getId).orElse(null);
+            Long userId = userRepository.findByUsernameIgnoreCase(username).map(UserEntity::getId).orElse(null);
             UserActivityLogEntity logEntry = UserActivityLogEntity.builder()
                     .userId(userId)
                     .username(username != null ? username : "ANONYMOUS")

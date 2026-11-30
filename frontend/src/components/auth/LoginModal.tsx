@@ -13,20 +13,25 @@ export const LoginModal: React.FC<LoginModalProps> = ({
   onClose,
   onLoginSuccess,
 }) => {
-  const [username, setUsername] = useState('Recall4224');
-  const [password, setPassword] = useState('Sunny@90143@');
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Lock body scroll while modal is open
+  // Lock body scroll while modal is open and reset fields on open/close
   React.useEffect(() => {
     if (isOpen) {
+      setError(null);
       const prev = document.body.style.overflow;
       document.body.style.overflow = 'hidden';
       return () => {
         document.body.style.overflow = prev;
       };
+    } else {
+      setUsername('');
+      setPassword('');
+      setError(null);
     }
   }, [isOpen]);
 
@@ -124,7 +129,8 @@ export const LoginModal: React.FC<LoginModalProps> = ({
                 type="text"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                placeholder="Recall4224"
+                placeholder="Enter username"
+                autoComplete="username"
                 className="w-full bg-ground border border-ink px-3 py-2 text-xs font-mono text-ink focus:outline-none focus:ring-1 focus:ring-ink"
                 required
               />
@@ -142,6 +148,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••••••"
+                autoComplete="current-password"
                 className="w-full bg-ground border border-ink px-3 py-2 text-xs font-mono text-ink pr-10 focus:outline-none focus:ring-1 focus:ring-ink"
                 required
               />

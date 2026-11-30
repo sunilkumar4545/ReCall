@@ -22,7 +22,7 @@ import { CreatorModal } from './components/common/CreatorModal';
 import { PageMascot } from './components/common/PageMascot';
 import { AiTutorMascotTrigger } from './components/common/AiTutorMascotTrigger';
 import { KovalFooter } from './features/landing/KovalFooter';
-import { Search, Plus, ArrowUpRight, Hash, X, BookOpen, HardDrive, FolderGit2, RefreshCw, Lock, Key } from 'lucide-react';
+import { Search, Plus, ArrowUpRight, Hash, X, BookOpen, HardDrive, FolderGit2, RefreshCw } from 'lucide-react';
 
 // Mapper from backend API entry to frontend RecallEntry
 const mapApiEntryToRecallEntry = (item: ApiRecallEntry): RecallEntry => ({
@@ -125,23 +125,19 @@ export const App: React.FC = () => {
       ];
       setCategories(formattedCategories);
 
-      // 2. Entries are protected: only fetched if user is authenticated
-      if (authApi.isAuthenticated()) {
-        try {
-          const apiEntries = await api.getEntries();
-          setEntries(apiEntries.map(mapApiEntryToRecallEntry));
-        } catch (entriesErr: any) {
-          if (entriesErr?.response?.status === 401) {
+      // 2. Fetch indexed memory logs (public read for visitors, enriched for admin)
+      try {
+        const apiEntries = await api.getEntries();
+        setEntries(apiEntries.map(mapApiEntryToRecallEntry));
+      } catch (entriesErr: any) {
+        if (entriesErr?.response?.status === 401 || entriesErr?.response?.status === 403) {
+          if (authApi.isAuthenticated()) {
             console.warn('Session expired or unauthorized. Clearing stored auth.');
             authApi.logout();
             setCurrentUser(null);
-            setEntries([]);
-          } else {
-            throw entriesErr;
           }
         }
-      } else {
-        setEntries([]);
+        throw entriesErr;
       }
 
       clearTimeout(wakeTimer);
@@ -642,45 +638,8 @@ export const App: React.FC = () => {
             </button>
           </div>
 
-          {/* Protected Archive Banner for Unauthenticated Visitors */}
-          {!currentUser ? (
-            <div className="border-2 border-ink bg-ground p-8 sm:p-14 text-center max-w-3xl mx-auto shadow-brutalist my-8 animate-in fade-in duration-200">
-              <div className="w-14 h-14 border-2 border-ink mx-auto flex items-center justify-center bg-light mb-5">
-                <Lock className="w-7 h-7 text-ink" />
-              </div>
-              <div className="font-mono text-xs font-bold text-ink-quiet tracking-widest uppercase mb-1.5">
-                PRIVATE ARCHIVE // ADMIN AUTHENTICATION REQUIRED
-              </div>
-              <h2 className="text-2xl sm:text-3xl font-black font-sans text-ink uppercase tracking-tight mb-3">
-                Access Restricted to Administrator
-              </h2>
-              <p className="text-xs sm:text-sm font-sans text-ink-body max-w-xl mx-auto leading-relaxed mb-8">
-                ReCall is currently operating in Private Developer Mode. This indexed repository contains personal production notes, architectural decision records, and algorithmic solutions. Authenticate with administrator credentials to view and manage memory logs.
-              </p>
-              <div className="flex flex-wrap items-center justify-center gap-3">
-                <button
-                  onClick={() => setIsLoginModalOpen(true)}
-                  className="bg-ink text-ground hover:bg-neutral-800 border-2 border-ink px-6 py-2.5 font-mono text-xs font-bold flex items-center gap-2 transition-all hover:-translate-y-0.5 shadow-xs"
-                >
-                  <Key className="w-4 h-4" />
-                  <span>/ Login as Admin</span>
-                </button>
-                <button
-                  onClick={startProductTour}
-                  className="tech-pill text-xs px-4 py-2 flex items-center gap-1.5 hover:bg-light"
-                >
-                  <span>Explore Architecture Tour</span>
-                </button>
-              </div>
-              <div className="mt-10 pt-4 border-t border-ink-hairline flex flex-wrap items-center justify-center gap-4 font-mono text-[10px] text-ink-quiet">
-                <span>PRINCIPAL: RECALL4224</span>
-                <span>•</span>
-                <span>BCRYPT PASSWORD HASHING</span>
-                <span>•</span>
-                <span>NEON SERVERLESS PGVECTOR</span>
-              </div>
-            </div>
-          ) : loading ? (
+          {/* Memory Log Entries Grid (Public Read for Visitors & Interactive for Admin) */}
+          {loading ? (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 animate-pulse">
               {[1, 2, 3, 4, 5, 6].map((i) => (
                 <div

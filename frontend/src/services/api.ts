@@ -41,6 +41,27 @@ apiClient.interceptors.request.use((config) => {
   return config;
 });
 
+// Automatic failover: if local port 8080 is unreachable during local frontend dev,
+// seamlessly retry request against live cloud backend (Render).
+apiClient.interceptors.response.use(
+  (response) => response,
+  async (error) => {
+    const config = error?.config;
+    if (
+      config &&
+      !config._fallbackAttempted &&
+      (config.baseURL?.includes('localhost:8080') || config.baseURL?.includes('127.0.0.1:8080')) &&
+      (!error.response || error.code === 'ERR_NETWORK' || error.message?.includes('Network Error'))
+    ) {
+      config._fallbackAttempted = true;
+      config.baseURL = 'https://recall-272j.onrender.com/api';
+      console.warn('Local backend (localhost:8080) unreachable. Failing over seamlessly to Render cloud backend.');
+      return apiClient(config);
+    }
+    return Promise.reject(error);
+  }
+);
+
 /**
  * Asynchronously pings the backend health endpoint to initiate
  * container bootup on Render Free Tier without blocking page render.

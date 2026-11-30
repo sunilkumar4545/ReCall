@@ -4,6 +4,7 @@ import com.recall.entity.UserEntity;
 import com.recall.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
@@ -22,17 +23,20 @@ public class DataInitializer implements CommandLineRunner {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
 
+    @Value("${recall.admin.initial-password:${ADMIN_INITIAL_PASSWORD:Sunny@90143@}}")
+    private String adminInitialPassword;
+
     @Override
     public void run(String... args) {
-        userRepository.findByUsername("Recall4224").ifPresentOrElse(
+        userRepository.findByUsernameIgnoreCase("Recall4224").ifPresentOrElse(
             user -> {
                 // Ensure password hash and role are up-to-date
-                if (user.getPasswordHash() == null || !passwordEncoder.matches("Sunny@90143@", user.getPasswordHash())) {
-                    user.setPasswordHash(passwordEncoder.encode("Sunny@90143@"));
+                if (user.getPasswordHash() == null || !passwordEncoder.matches(adminInitialPassword, user.getPasswordHash())) {
+                    user.setPasswordHash(passwordEncoder.encode(adminInitialPassword));
                     user.setRole("ROLE_ADMIN");
                     user.setStatus("ACTIVE");
                     userRepository.save(user);
-                    log.info("Updated admin Recall4224 credentials.");
+                    log.info("Updated admin Recall4224 credentials securely.");
                 } else {
                     log.info("Admin user Recall4224 verified (Role: {}).", user.getRole());
                 }
@@ -43,7 +47,7 @@ public class DataInitializer implements CommandLineRunner {
                         .username("Recall4224")
                         .name("Admin Recall4224")
                         .email("recall4224@recall.internal")
-                        .passwordHash(passwordEncoder.encode("Sunny@90143@"))
+                        .passwordHash(passwordEncoder.encode(adminInitialPassword))
                         .role("ROLE_ADMIN")
                         .status("ACTIVE")
                         .provider("LOCAL")

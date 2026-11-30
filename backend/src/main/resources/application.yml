@@ -71,7 +71,15 @@ storage:
 
 # CORS & Security
 cors:
-  allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000,http://localhost:5173,http://127.0.0.1:3000,http://127.0.0.1:5173,https://*.vercel.app,https://*.netlify.app,https://*.onrender.com,https://*.railway.app}
+  allowed-origins: ${CORS_ALLOWED_ORIGINS:*}
+
+jwt:
+  secret: ${JWT_SECRET:ReCall4224SecretKeyForAdminAuthenticationAndSecureSessionManagement2026!}
+  expiration-ms: ${JWT_EXPIRATION_MS:604800000}
+
+recall:
+  admin:
+    initial-password: ${ADMIN_INITIAL_PASSWORD:Sunny@90143@}
 
 # AI Assistant Configuration (Free Dual-Engine: Google Gemini & Groq Cloud)
 ai:

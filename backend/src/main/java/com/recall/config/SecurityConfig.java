@@ -40,7 +40,7 @@ public class SecurityConfig {
 
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
 
-    @Value("${cors.allowed-origins:http://localhost:3000,http://localhost:5173,http://127.0.0.1:3000,http://127.0.0.1:5173}")
+    @Value("${cors.allowed-origins:*}")
     private String allowedOrigins;
 
     @Bean
@@ -78,14 +78,25 @@ public class SecurityConfig {
                     "/swagger-ui.html"
                 ).permitAll()
 
-                // Public Read for Landing Base View (Categories & Job Stream Status)
+                // Public Read for Portfolio & Knowledge Base Exploration (Visitors & Guests)
+                .requestMatchers(HttpMethod.GET, "/api/entries/**").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/categories/**").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/storage/**").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/jobs/stream-status").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/ai/tokens").permitAll()
+                .requestMatchers(HttpMethod.POST, "/api/ai/chat").permitAll()
 
-                // Admin Only: User Management & Full Audit Activity Logs
+                // Admin Only: User Management, DB Backups & Local Vault GitOps
                 .requestMatchers("/api/admin/**").hasAuthority("ROLE_ADMIN")
+                .requestMatchers("/api/backup/**").hasAuthority("ROLE_ADMIN")
+                .requestMatchers("/api/local-vault/**").hasAuthority("ROLE_ADMIN")
 
-                // All other API operations (Entries, AI Tutor, Local Vault, Storage Stats) require authentication
+                // All Mutating API operations (Create/Update/Delete entries & categories) require authentication
+                .requestMatchers(HttpMethod.POST, "/api/entries/**").authenticated()
+                .requestMatchers(HttpMethod.PUT, "/api/entries/**").authenticated()
+                .requestMatchers(HttpMethod.DELETE, "/api/entries/**").authenticated()
+                .requestMatchers(HttpMethod.POST, "/api/categories/**").authenticated()
+                .requestMatchers(HttpMethod.DELETE, "/api/categories/**").authenticated()
                 .requestMatchers("/api/**").authenticated()
 
                 .anyRequest().authenticated()
