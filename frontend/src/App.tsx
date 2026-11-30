@@ -20,6 +20,7 @@ import { LoginModal } from './components/auth/LoginModal';
 import { AdminUsersDrawer } from './components/admin/AdminUsersDrawer';
 import { CreatorModal } from './components/common/CreatorModal';
 import { PageMascot } from './components/common/PageMascot';
+import { BlogDashboard } from './features/blog';
 import { AiTutorMascotTrigger } from './components/common/AiTutorMascotTrigger';
 import { KovalFooter } from './features/landing/KovalFooter';
 import { toast } from './components/common/Toast';
@@ -78,6 +79,7 @@ export const App: React.FC = () => {
   const [isJobRadarOpen, setIsJobRadarOpen] = useState(false);
   const [isMarkdownVaultOpen, setIsMarkdownVaultOpen] = useState(false);
   const [isCreatorModalOpen, setIsCreatorModalOpen] = useState(false);
+  const [isBlogOpen, setIsBlogOpen] = useState(false);
 
   // Global keyboard shortcut: Ctrl+J / Cmd+J to toggle AI Tutor drawer
   useEffect(() => {
@@ -480,6 +482,7 @@ export const App: React.FC = () => {
             if (!currentUser) setIsLoginModalOpen(true);
             else setIsMarkdownVaultOpen(true);
           }}
+          onOpenBlog={() => setIsBlogOpen(true)}
           searchQuery={searchQuery}
           onSearchChange={setSearchQuery}
           onQuickTopicSelect={(query) => {
@@ -839,6 +842,7 @@ export const App: React.FC = () => {
             if (!currentUser) setIsLoginModalOpen(true);
             else setIsAiDrawerOpen(true);
           }}
+          onOpenBlog={() => setIsBlogOpen(true)}
         />
 
         {/* Modal: Add New Category / Topic */}
@@ -906,6 +910,13 @@ export const App: React.FC = () => {
         <CreatorModal
           isOpen={isCreatorModalOpen}
           onClose={() => setIsCreatorModalOpen(false)}
+        />
+
+        {/* Full-Screen Notion-style Blog Space */}
+        <BlogDashboard
+          isOpen={isBlogOpen}
+          onClose={() => setIsBlogOpen(false)}
+          isAdmin={currentUser?.role === 'ROLE_ADMIN'}
         />
 
         {/* Interactive Companion / Page Mascot */}

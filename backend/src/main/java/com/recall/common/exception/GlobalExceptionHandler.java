@@ -45,6 +45,17 @@ public class GlobalExceptionHandler {
         return problemDetail;
     }
 
+    @ExceptionHandler(ForbiddenException.class)
+    public ProblemDetail handleForbidden(ForbiddenException ex) {
+        ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(
+                HttpStatus.FORBIDDEN, ex.getMessage()
+        );
+        problemDetail.setTitle("Forbidden");
+        problemDetail.setType(URI.create("https://recall.dev/errors/forbidden"));
+        problemDetail.setProperty("timestamp", Instant.now());
+        return problemDetail;
+    }
+
     /**
      * Catches and formats validation failures from @Valid request bodies.
      */

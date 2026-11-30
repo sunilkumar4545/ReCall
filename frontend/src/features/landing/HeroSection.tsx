@@ -11,6 +11,7 @@ interface HeroSectionProps {
   onOpenAiTutor?: () => void;
   onOpenJobRadar?: () => void;
   onOpenMarkdownVault?: () => void;
+  onOpenBlog?: () => void;
   onStartTour?: () => void;
   searchQuery?: string;
   onSearchChange?: (val: string) => void;
@@ -27,6 +28,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
   onOpenAiTutor,
   onOpenJobRadar,
   onOpenMarkdownVault,
+  onOpenBlog,
   onStartTour,
   searchQuery,
   onSearchChange,
@@ -137,12 +139,9 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
 
           <button
             type="button"
-            onClick={() => {
-              const target = document.getElementById('knowledge-base');
-              if (target) target.scrollIntoView({ behavior: 'smooth' });
-            }}
+            onClick={onOpenBlog}
             className="tech-pill hover:bg-ink hover:text-ground cursor-pointer transition-colors"
-            title="Jump to saved notes and knowledge base"
+            title="Open technical blogs & architecture documents"
           >
             / blog
           </button>

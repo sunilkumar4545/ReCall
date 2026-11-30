@@ -178,6 +178,63 @@ public class ClaimCheckStorageManager {
     }
 
     /**
+     * Stores full blog document JSON compressed via GZIP into Object Storage (B2 / Local).
+     */
+    public ClaimCheckResult storeBlogContent(String customKey, String documentJson) {
+        try {
+            String raw = (documentJson != null) ? documentJson : "[]";
+            byte[] rawBytes = raw.getBytes(StandardCharsets.UTF_8);
+            long rawSize = rawBytes.length;
+
+            byte[] compressedBytes = GzipCompressionUtil.compressBytes(rawBytes);
+            long compressedSize = compressedBytes.length;
+            double savings = GzipCompressionUtil.calculateSavingsPercentage(rawSize, compressedSize);
+
+            ObjectStorageService activeStorage = getActiveStorage();
+            activeStorage.upload(customKey, compressedBytes, "application/gzip");
+
+            log.info("Blog Document Stored [{}]: key='{}' | raw: {} bytes -> compressed: {} bytes ({.1f}% saved)",
+                    activeStorage.getStorageType(), customKey, rawSize, compressedSize, savings);
+
+            return new ClaimCheckResult(customKey, rawSize, compressedSize, savings);
+        } catch (Exception e) {
+            log.error("Failed to store blog claim-check blob '{}': {}", customKey, e.getMessage(), e);
+            throw new RuntimeException("Blog storage failure: " + e.getMessage(), e);
+        }
+    }
+
+    /**
+     * Retrieves and decompresses blog document JSON by content key.
+     */
+    public String fetchBlogContent(String contentKey) {
+        if (contentKey == null || contentKey.isBlank()) {
+            return "[]";
+        }
+
+        try {
+            ObjectStorageService activeStorage = getActiveStorage();
+            byte[] compressedBytes;
+
+            if (activeStorage.exists(contentKey)) {
+                compressedBytes = activeStorage.download(contentKey);
+            } else if (localStorageService.exists(contentKey)) {
+                compressedBytes = localStorageService.download(contentKey);
+            } else if (s3Service.isReady() && s3Service.exists(contentKey)) {
+                compressedBytes = s3Service.download(contentKey);
+            } else {
+                log.warn("Blog storage key not found in active or fallback stores: '{}'", contentKey);
+                return "[]";
+            }
+
+            byte[] rawBytes = GzipCompressionUtil.decompressBytes(compressedBytes);
+            return new String(rawBytes, StandardCharsets.UTF_8);
+        } catch (Exception e) {
+            log.error("Failed to retrieve/decompress blog blob for key '{}': {}", contentKey, e.getMessage(), e);
+            return "[]";
+        }
+    }
+
+    /**
      * Deletes a Claim-Check blob from object storage.
      */
     public void deleteContent(String contentKey) {

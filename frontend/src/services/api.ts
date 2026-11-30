@@ -165,6 +165,61 @@ export interface UpdateEntryPayload {
   pdfName?: string;
 }
 
+export interface BlogDocumentResponse {
+  id: number;
+  title: string;
+  slug: string;
+  summary: string;
+  author: string;
+  coverImageUrl?: string;
+  icon?: string;
+  theme: string;
+  category: string;
+  tags?: string;
+  isFavorite: boolean;
+  isArchived: boolean;
+  wordCount: number;
+  readTime: string;
+  content: string; // JSON string of blocks
+  contentKey?: string;
+  contentSizeBytes?: number;
+  compressedSizeBytes?: number;
+  savingsPercentage?: number;
+  revision?: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateBlogPayload {
+  title: string;
+  slug?: string;
+  summary?: string;
+  coverImageUrl?: string;
+  icon?: string;
+  theme?: string;
+  category?: string;
+  tags?: string;
+  isFavorite?: boolean;
+  wordCount?: number;
+  readTime?: string;
+  content: string;
+}
+
+export interface UpdateBlogPayload {
+  title?: string;
+  summary?: string;
+  coverImageUrl?: string;
+  icon?: string;
+  theme?: string;
+  category?: string;
+  tags?: string;
+  isFavorite?: boolean;
+  isArchived?: boolean;
+  wordCount?: number;
+  readTime?: string;
+  content?: string;
+}
+
 interface ApiResponse<T> {
   success: boolean;
   message: string;
@@ -339,6 +394,53 @@ export const api = {
     }>>('/jobs/stream-status', null, {
       params: { enabled },
     });
+    return res.data.data;
+  },
+
+  // Blog Document Operations (Notion-style Claim-Check compressed articles)
+  async getBlogs(): Promise<BlogDocumentResponse[]> {
+    const res = await apiClient.get<ApiResponse<BlogDocumentResponse[]>>('/blogs');
+    return res.data.data;
+  },
+
+  async getFavoriteBlogs(): Promise<BlogDocumentResponse[]> {
+    const res = await apiClient.get<ApiResponse<BlogDocumentResponse[]>>('/blogs/favorites');
+    return res.data.data;
+  },
+
+  async searchBlogs(query: string): Promise<BlogDocumentResponse[]> {
+    const res = await apiClient.get<ApiResponse<BlogDocumentResponse[]>>('/blogs/search', {
+      params: { q: query },
+    });
+    return res.data.data;
+  },
+
+  async getBlogById(id: number | string): Promise<BlogDocumentResponse> {
+    const res = await apiClient.get<ApiResponse<BlogDocumentResponse>>(`/blogs/${id}`);
+    return res.data.data;
+  },
+
+  async getBlogBySlug(slug: string): Promise<BlogDocumentResponse> {
+    const res = await apiClient.get<ApiResponse<BlogDocumentResponse>>(`/blogs/slug/${slug}`);
+    return res.data.data;
+  },
+
+  async createBlog(payload: CreateBlogPayload): Promise<BlogDocumentResponse> {
+    const res = await apiClient.post<ApiResponse<BlogDocumentResponse>>('/blogs', payload);
+    return res.data.data;
+  },
+
+  async updateBlog(id: number | string, payload: UpdateBlogPayload): Promise<BlogDocumentResponse> {
+    const res = await apiClient.put<ApiResponse<BlogDocumentResponse>>(`/blogs/${id}`, payload);
+    return res.data.data;
+  },
+
+  async deleteBlog(id: number | string): Promise<void> {
+    await apiClient.delete(`/blogs/${id}`);
+  },
+
+  async toggleFavoriteBlog(id: number | string): Promise<BlogDocumentResponse> {
+    const res = await apiClient.patch<ApiResponse<BlogDocumentResponse>>(`/blogs/${id}/favorite`);
     return res.data.data;
   },
 };

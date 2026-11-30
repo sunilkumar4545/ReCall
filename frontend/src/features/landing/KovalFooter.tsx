@@ -5,12 +5,14 @@ interface KovalFooterProps {
   onSearch?: (query: string) => void;
   onOpenCreatorModal: () => void;
   onOpenAiTutor?: () => void;
+  onOpenBlog?: () => void;
 }
 
 export const KovalFooter: React.FC<KovalFooterProps> = ({
   onSearch,
   onOpenCreatorModal,
   onOpenAiTutor,
+  onOpenBlog,
 }) => {
   const [inputVal, setInputVal] = useState('');
 
@@ -69,6 +71,13 @@ export const KovalFooter: React.FC<KovalFooterProps> = ({
             <a href="#how-it-works" className="tech-pill">
               / terms
             </a>
+            <button
+              type="button"
+              onClick={onOpenBlog}
+              className="tech-pill hover:bg-ink hover:text-ground cursor-pointer"
+            >
+              / blog
+            </button>
             <button
               type="button"
               onClick={onOpenAiTutor}
