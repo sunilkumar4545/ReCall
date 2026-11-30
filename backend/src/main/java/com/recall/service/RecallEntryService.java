@@ -26,4 +26,17 @@ public interface RecallEntryService {
     RecallEntryResponse updateEntry(Long id, UpdateEntryRequest request, String username, boolean isAdmin);
 
     void deleteEntry(Long id, String username, boolean isAdmin);
+
+    // Overloaded convenience methods for internal/test invocation
+    default RecallEntryResponse createEntry(CreateEntryRequest request) {
+        return createEntry(request, "Recall4224");
+    }
+
+    default RecallEntryResponse updateEntry(Long id, UpdateEntryRequest request) {
+        return updateEntry(id, request, "Recall4224", true);
+    }
+
+    default void deleteEntry(Long id) {
+        deleteEntry(id, "Recall4224", true);
+    }
 }

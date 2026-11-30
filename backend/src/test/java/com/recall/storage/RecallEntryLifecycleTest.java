@@ -25,16 +25,16 @@ public class RecallEntryLifecycleTest {
         request.setCodeLanguage("java");
         request.setCodeSnippet("System.out.println(\"test\");");
 
-        // 1. Create
-        RecallEntryResponse created = recallEntryService.createEntry(request);
+        // 1. Create with author attribution
+        RecallEntryResponse created = recallEntryService.createEntry(request, "Recall4224");
         assertNotNull(created);
         assertNotNull(created.getId());
         Long entryId = created.getId();
         System.out.println("Created test entry with ID: " + entryId + ", contentKey: " + created.getContentKey());
 
-        // 2. Delete
+        // 2. Delete with admin privileges
         assertDoesNotThrow(() -> {
-            recallEntryService.deleteEntry(entryId);
+            recallEntryService.deleteEntry(entryId, "Recall4224", true);
         });
         System.out.println("Successfully deleted test entry with ID: " + entryId);
 
