@@ -1,10 +1,14 @@
 package com.recall.config;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.recall.dto.response.ApiResponse;
+import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
@@ -31,6 +35,7 @@ import java.util.stream.Collectors;
  * - BCrypt Password Hashing
  * - Strict Cross-Origin Resource Sharing (CORS)
  * - Fine-grained Role-Based Access Control (Admin & Authenticated Users)
+ * - Clean 401 Unauthorized vs 403 Forbidden JSON responses
  */
 @Configuration
 @EnableWebSecurity
@@ -39,6 +44,7 @@ import java.util.stream.Collectors;
 public class SecurityConfig {
 
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
+    private final ObjectMapper objectMapper;
 
     @Value("${cors.allowed-origins:*}")
     private String allowedOrigins;
@@ -60,13 +66,30 @@ public class SecurityConfig {
             // 3. Stateless Session Policy
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 
-            // 4. Request Authorization
+            // 4. Clean 401 Unauthorized & 403 Forbidden JSON Handlers
+            .exceptionHandling(ex -> ex
+                .authenticationEntryPoint((request, response, authException) -> {
+                    response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+                    response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+                    objectMapper.writeValue(response.getOutputStream(),
+                            ApiResponse.error("Authentication required: Please log in to perform this operation."));
+                })
+                .accessDeniedHandler((request, response, accessDeniedException) -> {
+                    response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                    response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+                    objectMapper.writeValue(response.getOutputStream(),
+                            ApiResponse.error("Access denied: You do not have permission for this operation."));
+                })
+            )
+
+            // 5. Request Authorization
             .authorizeHttpRequests(auth -> auth
                 // Allow pre-flight CORS requests
                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
 
                 // Public Authentication Endpoints
-                .requestMatchers("/api/auth/**").permitAll()
+                .requestMatchers("/api/auth/login").permitAll()
+                .requestMatchers("/api/auth/me").authenticated()
 
                 // Health check & Actuator (Zero-scale monitoring)
                 .requestMatchers("/actuator/health", "/health", "/error", "/api/health").permitAll()
@@ -79,40 +102,49 @@ public class SecurityConfig {
                 ).permitAll()
 
                 // Public Read for Portfolio & Knowledge Base Exploration (Visitors & Guests)
-                .requestMatchers(HttpMethod.GET, "/api/entries/**").permitAll()
-                .requestMatchers(HttpMethod.GET, "/api/categories/**").permitAll()
-                .requestMatchers(HttpMethod.GET, "/api/storage/**").permitAll()
-                .requestMatchers(HttpMethod.GET, "/api/jobs/stream-status").permitAll()
-                .requestMatchers(HttpMethod.GET, "/api/ai/tokens").permitAll()
-                .requestMatchers(HttpMethod.POST, "/api/ai/chat").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/entries", "/api/entries/**").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/categories", "/api/categories/**").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/blogs", "/api/blogs/**").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/local-notes", "/api/local-notes/**").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/jobs", "/api/jobs/stats", "/api/jobs/stream-status").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/storage/**").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/ai/tokens").permitAll()
 
-                // Admin Only: User Management, DB Backups & Local Vault GitOps
+                // Telegram Listener background job ingestion endpoint
+                .requestMatchers(HttpMethod.POST, "/api/jobs/ingest").permitAll()
+
+                // Admin Only: User Management, DB Backups & Local Markdown Vault GitOps Writes
                 .requestMatchers("/api/admin/**").hasAuthority("ROLE_ADMIN")
                 .requestMatchers("/api/backup/**").hasAuthority("ROLE_ADMIN")
-                .requestMatchers("/api/local-vault/**").hasAuthority("ROLE_ADMIN")
+                .requestMatchers(HttpMethod.POST, "/api/local-notes", "/api/local-notes/**").hasAuthority("ROLE_ADMIN")
+                .requestMatchers(HttpMethod.DELETE, "/api/local-notes", "/api/local-notes/**").hasAuthority("ROLE_ADMIN")
 
-                // All Mutating API operations (Create/Update/Delete blogs, entries & categories) strictly require authentication
+                // All Mutating API operations & AI Chat strictly require authentication
+                .requestMatchers(HttpMethod.POST, "/api/ai/chat").authenticated()
+                .requestMatchers(HttpMethod.POST, "/api/jobs/stream-status").authenticated()
+                .requestMatchers(HttpMethod.DELETE, "/api/jobs/**").authenticated()
+
                 .requestMatchers(HttpMethod.POST, "/api/blogs", "/api/blogs/**").authenticated()
                 .requestMatchers(HttpMethod.PUT, "/api/blogs", "/api/blogs/**").authenticated()
                 .requestMatchers(HttpMethod.PATCH, "/api/blogs", "/api/blogs/**").authenticated()
                 .requestMatchers(HttpMethod.DELETE, "/api/blogs", "/api/blogs/**").authenticated()
 
-                .requestMatchers(HttpMethod.POST, "/api/entries/**").authenticated()
-                .requestMatchers(HttpMethod.PUT, "/api/entries/**").authenticated()
-                .requestMatchers(HttpMethod.DELETE, "/api/entries/**").authenticated()
+                .requestMatchers(HttpMethod.POST, "/api/entries", "/api/entries/**").authenticated()
+                .requestMatchers(HttpMethod.PUT, "/api/entries", "/api/entries/**").authenticated()
+                .requestMatchers(HttpMethod.DELETE, "/api/entries", "/api/entries/**").authenticated()
 
-                .requestMatchers(HttpMethod.POST, "/api/categories/**").authenticated()
-                .requestMatchers(HttpMethod.DELETE, "/api/categories/**").authenticated()
+                .requestMatchers(HttpMethod.POST, "/api/categories", "/api/categories/**").authenticated()
+                .requestMatchers(HttpMethod.PUT, "/api/categories", "/api/categories/**").authenticated()
+                .requestMatchers(HttpMethod.DELETE, "/api/categories", "/api/categories/**").authenticated()
+
                 .requestMatchers("/api/**").authenticated()
-
                 .anyRequest().authenticated()
             )
 
-            // 5. JWT Filter before UsernamePasswordAuthenticationFilter
+            // 6. JWT Filter before UsernamePasswordAuthenticationFilter
             .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
 
-            // 6. Security Headers
+            // 7. Security Headers
             .headers(headers -> headers
                 .frameOptions(HeadersConfigurer.FrameOptionsConfig::sameOrigin)
                 .contentTypeOptions(HeadersConfigurer.ContentTypeOptionsConfig::disable)

@@ -4,7 +4,7 @@ import {
   Trash2, Edit3, Eye, ExternalLink, Search, Lock
 } from 'lucide-react';
 import { Category, TopicContent, CodeBlockItem } from '@/types';
-import { authApi } from '@/services/authApi';
+import { authApi, AuthUser } from '@/services/authApi';
 import { DeleteConfirmModal } from '@/components/common/DeleteConfirmModal';
 import { ThemeToggle } from '@/components/common/ThemeToggle';
 import { MultiCodeViewer } from '@/components/common/MultiCodeViewer';
@@ -15,6 +15,8 @@ import { toast } from '@/components/common/Toast';
 interface CategoryWorkspaceProps {
   category: Category;
   topics: TopicContent[];
+  currentUser?: AuthUser | null;
+  onRequireLogin?: () => void;
   onBack: () => void;
   onSaveTopic: (topic: TopicContent) => Promise<TopicContent | void>;
   onDeleteTopic: (topicId: string) => void;
@@ -43,25 +45,33 @@ const convertToYouTubeEmbed = (url: string): string => {
 export const CategoryWorkspace: React.FC<CategoryWorkspaceProps> = ({
   category,
   topics,
+  currentUser: propUser,
+  onRequireLogin,
   onBack,
   onSaveTopic,
   onDeleteTopic,
 }) => {
+  const [unsavedNewTopic, setUnsavedNewTopic] = useState<TopicContent | null>(null);
+  const allTopics = unsavedNewTopic ? [unsavedNewTopic, ...topics] : topics;
+
   const [activeTopicId, setActiveTopicId] = useState<string>(topics[0]?.id || '1');
   const [searchTopic, setSearchTopic] = useState('');
   const [isEditing, setIsEditing] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [topicToDelete, setTopicToDelete] = useState<TopicContent | null>(null);
 
   // Active topic data
-  const currentTopic = topics.find((t) => t.id === activeTopicId) || topics[0];
+  const currentTopic = allTopics.find((t) => t.id === activeTopicId) || allTopics[0];
 
-  // Auth & Ownership verification
-  const currentUser = authApi.getStoredUser();
-  const isAdmin = currentUser?.role === 'ROLE_ADMIN';
+  // Auth & Ownership verification (reactive propUser + token presence)
+  const activeUser = propUser !== undefined ? propUser : authApi.getStoredUser();
+  const isLoggedIn = Boolean(activeUser && authApi.isAuthenticated());
+  const isAdmin = Boolean(isLoggedIn && activeUser?.role === 'ROLE_ADMIN');
   const canModify = (t?: TopicContent | null) => {
-    if (!t || !currentUser) return false;
+    if (!t || !isLoggedIn || !activeUser) return false;
     if (isAdmin) return true;
-    return Boolean(t.createdBy?.toLowerCase() === currentUser.username.toLowerCase());
+    if (t.id.startsWith('new-')) return true;
+    return Boolean(t.createdBy?.toLowerCase() === activeUser.username.toLowerCase());
   };
 
   // Editable draft state
@@ -80,6 +90,9 @@ export const CategoryWorkspace: React.FC<CategoryWorkspaceProps> = ({
 
   // Sync draft when topic changes
   const handleSelectTopic = (topic: TopicContent) => {
+    if (!topic.id.startsWith('new-') && unsavedNewTopic) {
+      setUnsavedNewTopic(null);
+    }
     setActiveTopicId(topic.id);
     setDraftTitle(topic.topicTitle);
     setDraftSummary(topic.summary);
@@ -94,40 +107,40 @@ export const CategoryWorkspace: React.FC<CategoryWorkspaceProps> = ({
     setSaveSuccess(false);
   };
 
-  // Start new topic creation with a temporary ID prefixed with "new-"
-  const handleCreateNewTopic = async () => {
-    if (!currentUser && !authApi.isAuthenticated()) {
+  // Start new topic creation cleanly in Edit Mode before persisting to DB
+  const handleCreateNewTopic = () => {
+    if (!isLoggedIn || !activeUser) {
       toast.warning('Authentication Required', 'Please log in to create or edit topics.');
+      if (onRequireLogin) onRequireLogin();
       return;
     }
     const tempId = `new-${Date.now()}`;
     const newTopic: TopicContent = {
       id: tempId,
       categoryId: category.slug,
-      topicTitle: 'New Topic Title',
-      summary: '1-2 sentence overview of this topic.',
-      explanation: 'Write your detailed notes, interview talking points, or explanation here...',
+      topicTitle: '',
+      summary: '',
+      explanation: '',
       codeLanguage: 'java',
       codeSnippet: '// Write your code snippet here...',
       readTime: '3 min read',
+      createdBy: activeUser.username,
       updatedAt: new Date().toISOString().split('T')[0],
     };
+    setUnsavedNewTopic(newTopic);
     handleSelectTopic(newTopic);
     setIsEditing(true);
-    const saved = await onSaveTopic(newTopic);
-    if (saved) {
-      setActiveTopicId(saved.id);
-    }
   };
 
   // Save changes
   const handleSaveDraft = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!currentUser && !authApi.isAuthenticated()) {
+    if (!isLoggedIn || !activeUser) {
       toast.warning('Authentication Required', 'Please log in to save topic changes.');
+      if (onRequireLogin) onRequireLogin();
       return;
     }
-    if (!currentTopic) return;
+    if (!currentTopic || saving) return;
 
     const embedUrl = convertToYouTubeEmbed(draftYoutube);
     const serializedCode = serializeCodeBlocks(draftCodeBlocks);
@@ -145,20 +158,27 @@ export const CategoryWorkspace: React.FC<CategoryWorkspaceProps> = ({
       imageUrl: draftImage.trim() || undefined,
       drivePdfUrl: draftDrivePdf.trim() || undefined,
       pdfName: draftPdfName.trim() || (draftDrivePdf ? 'Reference-Document.pdf' : undefined),
+      createdBy: currentTopic.createdBy || activeUser.username,
       updatedAt: new Date().toISOString().split('T')[0],
     };
 
-    const saved = await onSaveTopic(updated);
-    if (saved) {
-      setActiveTopicId(saved.id);
+    try {
+      setSaving(true);
+      const saved = await onSaveTopic(updated);
+      if (saved) {
+        setUnsavedNewTopic(null);
+        setActiveTopicId(saved.id);
+        setIsEditing(false);
+        setSaveSuccess(true);
+        setTimeout(() => setSaveSuccess(false), 3000);
+      }
+    } finally {
+      setSaving(false);
     }
-    setIsEditing(false);
-    setSaveSuccess(true);
-    setTimeout(() => setSaveSuccess(false), 3000);
   };
 
   // Filter topics in sidebar
-  const filteredTopics = topics.filter((t) =>
+  const filteredTopics = allTopics.filter((t) =>
     t.topicTitle.toLowerCase().includes(searchTopic.toLowerCase())
   );
 
@@ -197,6 +217,18 @@ export const CategoryWorkspace: React.FC<CategoryWorkspaceProps> = ({
             </span>
           )}
 
+          {!isLoggedIn && onRequireLogin && (
+            <button
+              type="button"
+              onClick={onRequireLogin}
+              className="tech-pill hover:bg-ink hover:text-ground flex items-center gap-1 text-amber-600 border-amber-500"
+              title="Log in to create, edit, or delete topics"
+            >
+              <Lock className="w-3 h-3" />
+              <span>/ login</span>
+            </button>
+          )}
+
           {canModify(currentTopic) ? (
             <button
               onClick={() => setIsEditing(!isEditing)}
@@ -216,15 +248,15 @@ export const CategoryWorkspace: React.FC<CategoryWorkspaceProps> = ({
                 </>
               )}
             </button>
-          ) : (
+          ) : currentTopic ? (
             <span
               className="tech-pill text-ink-quiet text-[11px] flex items-center gap-1"
-              title={currentTopic ? `Read only: Created by @${currentTopic.createdBy || 'Recall4224'}` : undefined}
+              title={`Read only: Created by @${currentTopic.createdBy || 'Recall4224'}`}
             >
               <Lock className="w-3 h-3" />
               <span>Read Only</span>
             </span>
-          )}
+          ) : null}
 
           <button
             onClick={handleCreateNewTopic}
@@ -331,16 +363,23 @@ export const CategoryWorkspace: React.FC<CategoryWorkspaceProps> = ({
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
-                      onClick={() => setIsEditing(false)}
+                      onClick={() => {
+                        if (currentTopic.id.startsWith('new-')) {
+                          setUnsavedNewTopic(null);
+                          setActiveTopicId(topics[0]?.id || '');
+                        }
+                        setIsEditing(false);
+                      }}
                       className="tech-pill text-xs"
                     >
                       Cancel
                     </button>
                     <button
                       type="submit"
-                      className="bg-ink text-ground px-5 py-2 font-mono text-xs font-semibold hover:bg-neutral-800 transition-colors border border-ink"
+                      disabled={saving}
+                      className="bg-ink text-ground px-5 py-2 font-mono text-xs font-semibold hover:bg-neutral-800 transition-colors border border-ink disabled:opacity-50"
                     >
-                      Save Topic
+                      {saving ? 'Saving...' : 'Save Topic'}
                     </button>
                   </div>
                 </div>

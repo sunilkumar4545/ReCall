@@ -46,14 +46,19 @@ apiClient.interceptors.request.use((config) => {
 apiClient.interceptors.response.use(
   (response) => response,
   async (error) => {
-    // If request returned 401 Unauthorized, notify application to prompt login
-    if (error.response?.status === 401) {
+    const config = error?.config;
+    const url = (config?.url || '').toString();
+
+    // If request returned 401 Unauthorized on a non-auth endpoint,
+    // clear stale token/user and notify application to prompt login.
+    if (error.response?.status === 401 && !url.includes('/auth/login') && !url.includes('/auth/me')) {
+      localStorage.removeItem('recall_token');
+      localStorage.removeItem('recall_user');
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('recall:auth_required'));
       }
     }
 
-    const config = error?.config;
     if (
       config &&
       !config._fallbackAttempted &&

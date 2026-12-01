@@ -28,48 +28,64 @@ import java.net.URI;
 public class S3CompatibleStorageService implements ObjectStorageService {
 
     private final StorageProperties properties;
-    private S3Client s3Client;
-    private boolean initialized = false;
+    private volatile S3Client s3Client;
+    private volatile boolean initialized = false;
+    private volatile boolean initializationComplete = false;
 
     public S3CompatibleStorageService(StorageProperties properties) {
         this.properties = properties;
-        initializeClient();
     }
 
-    private synchronized void initializeClient() {
-        StorageProperties.S3 s3 = properties.getS3();
-        if (!s3.isConfigured()) {
-            log.info("S3 object storage is not fully configured. Using fallback local storage.");
+    private void ensureInitialized() {
+        if (initializationComplete) {
             return;
         }
-
-        try {
-            AwsBasicCredentials credentials = AwsBasicCredentials.create(s3.getAccessKey().trim(), s3.getSecretKey().trim());
-
-            String endpoint = s3.getEndpoint().trim();
-            if (!endpoint.startsWith("http://") && !endpoint.startsWith("https://")) {
-                endpoint = "https://" + endpoint;
+        synchronized (this) {
+            if (initializationComplete) {
+                return;
+            }
+            StorageProperties.S3 s3 = properties.getS3();
+            if (!s3.isConfigured()) {
+                log.info("S3 object storage is not fully configured. Using fallback local storage.");
+                initializationComplete = true;
+                return;
             }
 
-            this.s3Client = S3Client.builder()
-                    .endpointOverride(URI.create(endpoint))
-                    .region(Region.of(s3.getRegion() != null && !s3.getRegion().isBlank() ? s3.getRegion().trim() : "us-east-1"))
-                    .credentialsProvider(StaticCredentialsProvider.create(credentials))
-                    .serviceConfiguration(S3Configuration.builder()
-                            .pathStyleAccessEnabled(s3.isPathStyleAccess())
-                            .build())
-                    .build();
+            try {
+                AwsBasicCredentials credentials = AwsBasicCredentials.create(s3.getAccessKey().trim(), s3.getSecretKey().trim());
 
-            this.initialized = true;
-            log.info("Initialized S3-compatible Object Storage for bucket '{}' at endpoint: {}", 
-                    s3.getBucket(), s3.getEndpoint());
-        } catch (Exception e) {
-            log.error("Failed to initialize S3 Object Storage client: {}", e.getMessage(), e);
-            this.initialized = false;
+                String endpoint = s3.getEndpoint().trim();
+                if (!endpoint.startsWith("http://") && !endpoint.startsWith("https://")) {
+                    endpoint = "https://" + endpoint;
+                }
+
+                this.s3Client = S3Client.builder()
+                        .endpointOverride(URI.create(endpoint))
+                        .region(Region.of(s3.getRegion() != null && !s3.getRegion().isBlank() ? s3.getRegion().trim() : "us-east-1"))
+                        .credentialsProvider(StaticCredentialsProvider.create(credentials))
+                        .serviceConfiguration(S3Configuration.builder()
+                                .pathStyleAccessEnabled(s3.isPathStyleAccess())
+                                .build())
+                        .build();
+
+                this.initialized = true;
+                log.info("Initialized S3-compatible Object Storage for bucket '{}' at endpoint: {}",
+                        s3.getBucket(), s3.getEndpoint());
+            } catch (Exception e) {
+                log.error("Failed to initialize S3 Object Storage client: {}", e.getMessage(), e);
+                this.initialized = false;
+            } finally {
+                this.initializationComplete = true;
+            }
         }
     }
 
     public boolean isReady() {
+        StorageProperties.S3 s3 = properties.getS3();
+        if (!s3.isConfigured()) {
+            return false;
+        }
+        ensureInitialized();
         return initialized && s3Client != null;
     }
 
@@ -115,9 +131,16 @@ public class S3CompatibleStorageService implements ObjectStorageService {
                 return is.readAllBytes();
             }
         } catch (NoSuchKeyException e) {
-            log.warn("S3 blob key not found: {}/{}", bucket, key);
+            log.debug("S3 blob key not found: {}/{}", bucket, key);
             return new byte[0];
-        } catch (IOException | S3Exception e) {
+        } catch (S3Exception e) {
+            if (e.statusCode() == 404) {
+                log.debug("S3 blob key returned 404: {}/{}", bucket, key);
+                return new byte[0];
+            }
+            log.error("S3 download failed for key='{}': {}", key, e.getMessage());
+            throw new RuntimeException("S3 download error: " + e.getMessage(), e);
+        } catch (IOException e) {
             log.error("S3 download failed for key='{}': {}", key, e.getMessage());
             throw new RuntimeException("S3 download error: " + e.getMessage(), e);
         }

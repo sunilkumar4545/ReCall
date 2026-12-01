@@ -1,6 +1,7 @@
 package com.recall.service.impl;
 
 import com.recall.common.exception.BadRequestException;
+import com.recall.common.exception.ForbiddenException;
 import com.recall.common.exception.ResourceNotFoundException;
 import com.recall.dto.request.CreateEntryRequest;
 import com.recall.dto.request.UpdateEntryRequest;
@@ -18,6 +19,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -38,6 +42,12 @@ public class RecallEntryServiceImpl implements RecallEntryService {
     private final ClaimCheckStorageManager claimCheckManager;
     private final AuthService authService;
 
+    private final ExecutorService blobFetchExecutor = Executors.newFixedThreadPool(8, r -> {
+        Thread t = new Thread(r, "claim-check-fetcher");
+        t.setDaemon(true);
+        return t;
+    });
+
     private static final Pattern YOUTUBE_PATTERN = Pattern.compile(
             "^(?:https?:\\/\\/)?(?:www\\.)?(?:youtube\\.com\\/(?:watch\\?v=|shorts\\/)|youtu\\.be\\/)([a-zA-Z0-9_-]{11})(?:[&?].*)?$"
     );
@@ -46,37 +56,33 @@ public class RecallEntryServiceImpl implements RecallEntryService {
     @Transactional(readOnly = true)
     public List<RecallEntryResponse> getAllEntries() {
         log.info("Fetching all memory log entries");
-        return entryRepository.findAllByOrderByCreatedAtDesc()
-                .stream()
-                .map(this::mapToResponse)
-                .collect(Collectors.toList());
+        List<RecallEntryEntity> entities = entryRepository.findAllWithCategoryOrderByCreatedAtDesc();
+        return mapEntriesInParallel(entities);
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<RecallEntryResponse> getEntriesByCategorySlug(String categorySlug) {
         log.info("Fetching memory log entries for category: '{}'", categorySlug);
-        List<RecallEntryEntity> list = entryRepository.findByCategory_SlugOrderByCreatedAtDesc(categorySlug);
+        List<RecallEntryEntity> list = entryRepository.findByCategorySlugWithCategoryOrderByCreatedAtDesc(categorySlug);
         if (list.isEmpty()) {
             try {
                 Long id = Long.parseLong(categorySlug);
                 CategoryEntity cat = categoryRepository.findById(id).orElse(null);
                 if (cat != null) {
-                    list = entryRepository.findByCategory_SlugOrderByCreatedAtDesc(cat.getSlug());
+                    list = entryRepository.findByCategorySlugWithCategoryOrderByCreatedAtDesc(cat.getSlug());
                 }
             } catch (NumberFormatException ignored) {
             }
         }
-        return list.stream()
-                .map(this::mapToResponse)
-                .collect(Collectors.toList());
+        return mapEntriesInParallel(list);
     }
 
     @Override
     @Transactional(readOnly = true)
     public RecallEntryResponse getEntryById(Long id) {
         log.info("Fetching memory log entry ID={}", id);
-        RecallEntryEntity entity = entryRepository.findById(id)
+        RecallEntryEntity entity = entryRepository.findByIdWithCategory(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Entry not found with id: " + id));
         return mapToResponse(entity);
     }
@@ -88,9 +94,31 @@ public class RecallEntryServiceImpl implements RecallEntryService {
         if (query == null || query.isBlank()) {
             return getAllEntries();
         }
-        return entryRepository.searchEntries(query.trim())
-                .stream()
-                .map(this::mapToResponse)
+        return mapEntriesInParallel(entryRepository.searchEntries(query.trim()));
+    }
+
+    private List<RecallEntryResponse> mapEntriesInParallel(List<RecallEntryEntity> entities) {
+        if (entities.isEmpty()) {
+            return List.of();
+        }
+        if (entities.size() == 1) {
+            return List.of(mapToResponse(entities.get(0)));
+        }
+        // Eagerly resolve category strings on the calling Hibernate session thread,
+        // then fetch/decompress Claim-Check blobs in parallel.
+        List<CompletableFuture<RecallEntryResponse>> futures = entities.stream()
+                .map(entity -> {
+                    String catSlug = entity.getCategory().getSlug();
+                    String catName = entity.getCategory().getName();
+                    return CompletableFuture.supplyAsync(
+                            () -> mapToResponse(entity, catSlug, catName),
+                            blobFetchExecutor
+                    );
+                })
+                .toList();
+
+        return futures.stream()
+                .map(CompletableFuture::join)
                 .collect(Collectors.toList());
     }
 
@@ -194,7 +222,7 @@ public class RecallEntryServiceImpl implements RecallEntryService {
 
         // Ownership verification: Admin can edit any note; regular user can only edit their own
         if (!isAdmin && (entity.getCreatedBy() == null || !entity.getCreatedBy().equalsIgnoreCase(username))) {
-            throw new BadRequestException("Access denied: You can only edit notes you created.");
+            throw new ForbiddenException("Access denied: You can only edit notes you created.");
         }
 
         if (request.getTitle() != null && !request.getTitle().isBlank()) {
@@ -327,7 +355,7 @@ public class RecallEntryServiceImpl implements RecallEntryService {
 
         // Ownership verification: Admin can delete any note; regular user can only delete their own
         if (!isAdmin && (entity.getCreatedBy() == null || !entity.getCreatedBy().equalsIgnoreCase(username))) {
-            throw new BadRequestException("Access denied: You can only delete notes you created.");
+            throw new ForbiddenException("Access denied: You can only delete notes you created.");
         }
 
         // Claim-Check: Delete compressed object from Backblaze B2 / Object Storage
@@ -374,10 +402,14 @@ public class RecallEntryServiceImpl implements RecallEntryService {
     }
 
     private RecallEntryResponse mapToResponse(RecallEntryEntity entity) {
+        return mapToResponse(entity, entity.getCategory().getSlug(), entity.getCategory().getName());
+    }
+
+    private RecallEntryResponse mapToResponse(RecallEntryEntity entity, String categorySlug, String categoryName) {
         String explanation = entity.getExplanation();
         String codeSnippet = entity.getCodeSnippet();
 
-        // Claim-Check: If stored in Object Storage, decompress and fetch on the fly
+        // Claim-Check: If stored in Object Storage, decompress and fetch on the fly (cached in memory)
         if (entity.getContentKey() != null && !entity.getContentKey().isBlank()) {
             ClaimCheckStorageManager.MemoryBlobPayload payload = claimCheckManager.fetchContent(entity.getContentKey());
             if (payload != null) {
@@ -398,8 +430,8 @@ public class RecallEntryServiceImpl implements RecallEntryService {
 
         return RecallEntryResponse.builder()
                 .id(entity.getId())
-                .categorySlug(entity.getCategory().getSlug())
-                .categoryName(entity.getCategory().getName())
+                .categorySlug(categorySlug)
+                .categoryName(categoryName)
                 .title(entity.getTitle())
                 .summary(entity.getSummary())
                 .explanation(explanation)

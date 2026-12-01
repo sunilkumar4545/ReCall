@@ -58,8 +58,14 @@ export const App: React.FC = () => {
   const [isWakingUp, setIsWakingUp] = useState<boolean>(false);
   const [retryAttempt, setRetryAttempt] = useState<number>(0);
 
-  // Authentication State
-  const [currentUser, setCurrentUser] = useState<AuthUser | null>(() => authApi.getStoredUser());
+  // Authentication State (requires both stored user and valid token)
+  const [currentUser, setCurrentUser] = useState<AuthUser | null>(() => {
+    if (!authApi.isAuthenticated()) {
+      authApi.logout();
+      return null;
+    }
+    return authApi.getStoredUser();
+  });
   const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
   const [isAdminUsersOpen, setIsAdminUsersOpen] = useState(false);
 
@@ -115,8 +121,11 @@ export const App: React.FC = () => {
     }, 2500);
 
     try {
-      // 1. Categories are public for landing presentation
-      const apiCategories = await api.getCategories();
+      // Fetch categories and entries in parallel for fast initial load
+      const [apiCategories, apiEntries] = await Promise.all([
+        api.getCategories(),
+        api.getEntries(),
+      ]);
 
       const formattedCategories: Category[] = [
         { id: 'all', name: 'all', slug: 'all', createdBy: 'Recall4224' },
@@ -128,20 +137,13 @@ export const App: React.FC = () => {
         })),
       ];
       setCategories(formattedCategories);
+      setEntries(apiEntries.map(mapApiEntryToRecallEntry));
 
-      // 2. Fetch indexed memory logs (public read for visitors, enriched for admin)
-      try {
-        const apiEntries = await api.getEntries();
-        setEntries(apiEntries.map(mapApiEntryToRecallEntry));
-      } catch (entriesErr: any) {
-        if (entriesErr?.response?.status === 401 || entriesErr?.response?.status === 403) {
-          if (authApi.isAuthenticated()) {
-            console.warn('Session expired or unauthorized. Clearing stored auth.');
-            authApi.logout();
-            setCurrentUser(null);
-          }
-        }
-        throw entriesErr;
+      // Verify existing JWT session quietly against backend if token is present
+      if (authApi.getToken()) {
+        authApi.fetchCurrentUser().then((verifiedUser) => {
+          setCurrentUser(verifiedUser);
+        });
       }
 
       clearTimeout(wakeTimer);
@@ -223,6 +225,7 @@ export const App: React.FC = () => {
   // Global listener for 401 Unauthorized API responses
   useEffect(() => {
     const handleAuthRequired = () => {
+      setCurrentUser(null);
       setIsLoginModalOpen(true);
       toast.warning('Authentication Required', 'Please log in to perform this operation.');
     };
@@ -232,7 +235,8 @@ export const App: React.FC = () => {
 
   // Handle adding new category -> persists to Neon PostgreSQL
   const handleAddCategory = async (name: string, slug: string) => {
-    if (!currentUser) {
+    if (!authApi.isAuthenticated()) {
+      setCurrentUser(null);
       setIsLoginModalOpen(true);
       toast.warning('Authentication Required', 'Please log in to add categories.');
       return;
@@ -258,7 +262,8 @@ export const App: React.FC = () => {
 
   // Handle creating new entry -> persists to Neon PostgreSQL
   const handleCreateEntry = async (newEntryData: Omit<RecallEntry, 'id' | 'createdAt'>) => {
-    if (!currentUser) {
+    if (!authApi.isAuthenticated()) {
+      setCurrentUser(null);
       setIsLoginModalOpen(true);
       toast.warning('Authentication Required', 'Please log in to create entries.');
       return;
@@ -298,7 +303,8 @@ export const App: React.FC = () => {
 
   // Handle saving or updating a topic in the Category Workspace
   const handleSaveTopic = async (topicData: TopicContent): Promise<TopicContent | undefined> => {
-    if (!currentUser) {
+    if (!authApi.isAuthenticated()) {
+      setCurrentUser(null);
       setIsLoginModalOpen(true);
       toast.warning('Authentication Required', 'Please log in to save topic changes.');
       return undefined;
@@ -324,6 +330,7 @@ export const App: React.FC = () => {
         return {
           ...topicData,
           id: mapped.id,
+          createdBy: mapped.createdBy,
           updatedAt: mapped.createdAt,
         };
       } else {
@@ -352,6 +359,7 @@ export const App: React.FC = () => {
         return {
           ...topicData,
           id: mapped.id,
+          createdBy: mapped.createdBy,
           updatedAt: mapped.createdAt,
         };
       }
@@ -366,7 +374,8 @@ export const App: React.FC = () => {
 
   // Handle deleting a topic in Category Workspace -> persists to Neon PostgreSQL
   const handleDeleteTopic = async (topicId: string) => {
-    if (!currentUser) {
+    if (!authApi.isAuthenticated()) {
+      setCurrentUser(null);
       setIsLoginModalOpen(true);
       toast.warning('Authentication Required', 'Please log in to delete topics.');
       return;
@@ -392,7 +401,8 @@ export const App: React.FC = () => {
 
   // Handle confirming delete of entry or category
   const handleConfirmDelete = async () => {
-    if (!currentUser) {
+    if (!authApi.isAuthenticated()) {
+      setCurrentUser(null);
       setIsLoginModalOpen(true);
       toast.warning('Authentication Required', 'Please log in to delete items.');
       return;
@@ -458,51 +468,55 @@ export const App: React.FC = () => {
     setWorkspaceCategory(targetCat);
   };
 
-  // If Category Workspace is active, render Full-Window W3Schools-style View!
-  if (workspaceCategory) {
-    const categoryTopics: TopicContent[] = entries
-      .filter((e) => e.categoryId === workspaceCategory.slug)
-      .map((e) => ({
-        id: e.id,
-        categoryId: e.categoryId,
-        topicTitle: e.title,
-        summary: e.summary,
-        explanation: e.explanation,
-        codeLanguage: e.codeLanguage,
-        codeSnippet: e.codeSnippet,
-        imageUrl: e.imageUrl,
-        youtubeUrl: e.youtubeUrl,
-        youtubeEmbedUrl: e.youtubeEmbedUrl,
-        drivePdfUrl: e.pdfUrl,
-        pdfName: e.pdfName,
-        readTime: e.readTime,
-        updatedAt: e.createdAt,
-      }));
-
-    return (
-      <CategoryWorkspace
-        category={workspaceCategory}
-        topics={categoryTopics}
-        onBack={() => setWorkspaceCategory(null)}
-        onSaveTopic={handleSaveTopic}
-        onDeleteTopic={handleDeleteTopic}
-      />
-    );
-  }
-
-  // If Full-Screen Job Radar Workspace is active, render dedicated Job Portal
-  if (isJobRadarOpen) {
-    return <JobRadarWorkspace onBack={() => setIsJobRadarOpen(false)} />;
-  }
-
-  // If Git-Backed Markdown Vault Workspace is active, render dedicated Local Vault
-  if (isMarkdownVaultOpen) {
-    return <GitMarkdownVault onBack={() => setIsMarkdownVaultOpen(false)} />;
-  }
+  const categoryTopics: TopicContent[] = workspaceCategory
+    ? entries
+        .filter((e) => e.categoryId === workspaceCategory.slug)
+        .map((e) => ({
+          id: e.id,
+          categoryId: e.categoryId,
+          topicTitle: e.title,
+          summary: e.summary,
+          explanation: e.explanation,
+          codeLanguage: e.codeLanguage,
+          codeSnippet: e.codeSnippet,
+          imageUrl: e.imageUrl,
+          youtubeUrl: e.youtubeUrl,
+          youtubeEmbedUrl: e.youtubeEmbedUrl,
+          drivePdfUrl: e.pdfUrl,
+          pdfName: e.pdfName,
+          readTime: e.readTime,
+          createdBy: e.createdBy,
+          updatedAt: e.createdAt,
+        }))
+    : [];
 
   return (
-    <SmoothScrollWrapper>
-      <main className="min-h-screen bg-ground text-ink">
+    <>
+      {workspaceCategory ? (
+        <CategoryWorkspace
+          category={workspaceCategory}
+          topics={categoryTopics}
+          currentUser={currentUser}
+          onRequireLogin={() => setIsLoginModalOpen(true)}
+          onBack={() => setWorkspaceCategory(null)}
+          onSaveTopic={handleSaveTopic}
+          onDeleteTopic={handleDeleteTopic}
+        />
+      ) : isJobRadarOpen ? (
+        <JobRadarWorkspace
+          currentUser={currentUser}
+          onRequireLogin={() => setIsLoginModalOpen(true)}
+          onBack={() => setIsJobRadarOpen(false)}
+        />
+      ) : isMarkdownVaultOpen ? (
+        <GitMarkdownVault
+          currentUser={currentUser}
+          onRequireLogin={() => setIsLoginModalOpen(true)}
+          onBack={() => setIsMarkdownVaultOpen(false)}
+        />
+      ) : (
+        <SmoothScrollWrapper>
+          <main className="min-h-screen bg-ground text-ink">
         {/* Hero Section styled exactly like Koval SEO Console */}
         <HeroSection
           onOpenStorageModal={() => {
@@ -862,7 +876,14 @@ export const App: React.FC = () => {
 
               {/* "+ NEW NOTE" Card Placeholder */}
               <div
-                onClick={() => setIsNewEntryOpen(true)}
+                onClick={() => {
+                  if (!authApi.isAuthenticated() && !currentUser) {
+                    setIsLoginModalOpen(true);
+                    toast.warning('Authentication Required', 'Please log in to create a new entry.');
+                    return;
+                  }
+                  setIsNewEntryOpen(true);
+                }}
                 className="border border-dashed border-ink hover:border-ink p-6 flex flex-col items-center justify-center text-center cursor-pointer bg-light hover:bg-ground transition-all group min-h-[220px]"
               >
                 <div className="w-9 h-9 border border-ink flex items-center justify-center group-hover:bg-ink group-hover:text-ground transition-colors mb-3">
@@ -880,7 +901,11 @@ export const App: React.FC = () => {
         </section>
 
         {/* Live Real-Time Telegram Job Radar (Zero-Waste Circular FIFO Buffer) */}
-        <JobRadarSection onOpenWorkspace={() => setIsJobRadarOpen(true)} />
+        <JobRadarSection
+          currentUser={currentUser}
+          onRequireLogin={() => setIsLoginModalOpen(true)}
+          onOpenWorkspace={() => setIsJobRadarOpen(true)}
+        />
 
         {/* Live Cloud Infrastructure & Storage Quota Dashboard (Bklit UI Inspired) */}
         <StorageTelemetrySection entriesCount={entries.length} />
@@ -905,82 +930,6 @@ export const App: React.FC = () => {
           }}
         />
 
-        {/* Modal: Add New Category / Topic */}
-        <NewCategoryModal
-          isOpen={isNewCategoryOpen}
-          onClose={() => setIsNewCategoryOpen(false)}
-          onAddCategory={handleAddCategory}
-        />
-
-        {/* Modal: Add New Entry / Memory Log */}
-        <NewEntryModal
-          isOpen={isNewEntryOpen}
-          categories={categories}
-          activeCategory={activeTab}
-          onClose={() => setIsNewEntryOpen(false)}
-          onSubmit={handleCreateEntry}
-        />
-
-        {/* Modal: Confirm Deleting a Block (with Cross Option) */}
-        <DeleteConfirmModal
-          isOpen={!!entryToDelete || !!categoryToDelete}
-          itemTitle={entryToDelete?.title || categoryToDelete?.name || ''}
-          onConfirm={handleConfirmDelete}
-          onCancel={() => {
-            setEntryToDelete(null);
-            setCategoryToDelete(null);
-          }}
-        />
-
-        {/* Modal: Quick Reader View */}
-        <BlogReaderModal
-          entry={activeReaderEntry}
-          onClose={() => setActiveReaderEntry(null)}
-          onDeleteRequest={(entry) => setEntryToDelete(entry)}
-        />
-
-        {/* Modal: Live Storage & Quota Monitor (Neon 500MB + Backblaze B2 10GB) */}
-        <StorageQuotaModal
-          isOpen={isStorageModalOpen}
-          onClose={() => setIsStorageModalOpen(false)}
-        />
-
-        {/* Right-Side Slide-Over AI Tutor & Interview Drawer */}
-        <AiTutorDrawer
-          isOpen={isAiDrawerOpen}
-          onClose={() => setIsAiDrawerOpen(false)}
-          activeCategory={activeTab}
-        />
-
-        {/* Modal: Admin / User Authentication */}
-        <LoginModal
-          isOpen={isLoginModalOpen}
-          onClose={() => setIsLoginModalOpen(false)}
-          onLoginSuccess={handleLoginSuccess}
-        />
-
-        {/* Drawer: Admin User Management & Audit Activity Trail */}
-        <AdminUsersDrawer
-          isOpen={isAdminUsersOpen}
-          onClose={() => setIsAdminUsersOpen(false)}
-          currentUser={currentUser}
-        />
-
-        {/* Modal: Creator & System Architect Profile */}
-        <CreatorModal
-          isOpen={isCreatorModalOpen}
-          onClose={() => setIsCreatorModalOpen(false)}
-        />
-
-        {/* Full-Screen Notion-style Blog Space */}
-        <BlogDashboard
-          isOpen={isBlogOpen}
-          initialMode={blogInitialMode}
-          onClose={() => setIsBlogOpen(false)}
-          isAdmin={currentUser?.role === 'ROLE_ADMIN'}
-          onRequireLogin={() => setIsLoginModalOpen(true)}
-        />
-
         {/* Interactive Companion / Page Mascot */}
         <PageMascot
           onOpenCreatorModal={() => setIsCreatorModalOpen(true)}
@@ -995,6 +944,85 @@ export const App: React.FC = () => {
         />
       </main>
     </SmoothScrollWrapper>
+      )}
+
+      {/* Global Modals & Overlays (Available across Landing and Workspace Views) */}
+      {/* Modal: Add New Category / Topic */}
+      <NewCategoryModal
+        isOpen={isNewCategoryOpen}
+        onClose={() => setIsNewCategoryOpen(false)}
+        onAddCategory={handleAddCategory}
+      />
+
+      {/* Modal: Add New Entry / Memory Log */}
+      <NewEntryModal
+        isOpen={isNewEntryOpen}
+        categories={categories}
+        activeCategory={activeTab}
+        onClose={() => setIsNewEntryOpen(false)}
+        onSubmit={handleCreateEntry}
+      />
+
+      {/* Modal: Confirm Deleting a Block (with Cross Option) */}
+      <DeleteConfirmModal
+        isOpen={!!entryToDelete || !!categoryToDelete}
+        itemTitle={entryToDelete?.title || categoryToDelete?.name || ''}
+        onConfirm={handleConfirmDelete}
+        onCancel={() => {
+          setEntryToDelete(null);
+          setCategoryToDelete(null);
+        }}
+      />
+
+      {/* Modal: Quick Reader View */}
+      <BlogReaderModal
+        entry={activeReaderEntry}
+        onClose={() => setActiveReaderEntry(null)}
+        onDeleteRequest={(entry) => setEntryToDelete(entry)}
+      />
+
+      {/* Modal: Live Storage & Quota Monitor (Neon 500MB + Backblaze B2 10GB) */}
+      <StorageQuotaModal
+        isOpen={isStorageModalOpen}
+        onClose={() => setIsStorageModalOpen(false)}
+      />
+
+      {/* Right-Side Slide-Over AI Tutor & Interview Drawer */}
+      <AiTutorDrawer
+        isOpen={isAiDrawerOpen}
+        onClose={() => setIsAiDrawerOpen(false)}
+        activeCategory={activeTab}
+      />
+
+      {/* Modal: Admin / User Authentication */}
+      <LoginModal
+        isOpen={isLoginModalOpen}
+        onClose={() => setIsLoginModalOpen(false)}
+        onLoginSuccess={handleLoginSuccess}
+      />
+
+      {/* Drawer: Admin User Management & Audit Activity Trail */}
+      <AdminUsersDrawer
+        isOpen={isAdminUsersOpen}
+        onClose={() => setIsAdminUsersOpen(false)}
+        currentUser={currentUser}
+      />
+
+      {/* Modal: Creator & System Architect Profile */}
+      <CreatorModal
+        isOpen={isCreatorModalOpen}
+        onClose={() => setIsCreatorModalOpen(false)}
+      />
+
+      {/* Full-Screen Notion-style Blog Space */}
+      <BlogDashboard
+        isOpen={isBlogOpen}
+        initialMode={blogInitialMode}
+        onClose={() => setIsBlogOpen(false)}
+        isAdmin={currentUser?.role === 'ROLE_ADMIN'}
+        onRequireLogin={() => setIsLoginModalOpen(true)}
+      />
+    </>
   );
 };
 

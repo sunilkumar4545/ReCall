@@ -1,6 +1,7 @@
 package com.recall.service.impl;
 
 import com.recall.common.exception.BadRequestException;
+import com.recall.common.exception.ForbiddenException;
 import com.recall.common.exception.ResourceNotFoundException;
 import com.recall.dto.request.CreateCategoryRequest;
 import com.recall.dto.response.CategoryResponse;
@@ -16,7 +17,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 /**
@@ -39,9 +42,15 @@ public class CategoryServiceImpl implements CategoryService {
     @Transactional(readOnly = true)
     public List<CategoryResponse> getAllCategories() {
         log.info("Fetching all category indexes");
-        return categoryRepository.findAllByOrderByIdAsc()
-                .stream()
-                .map(this::mapToResponse)
+        List<CategoryEntity> categories = categoryRepository.findAllByOrderByIdAsc();
+        Map<String, Long> countMap = new HashMap<>();
+        for (Object[] row : entryRepository.countEntriesGroupedByCategorySlug()) {
+            if (row != null && row.length >= 2 && row[0] != null && row[1] != null) {
+                countMap.put(row[0].toString(), ((Number) row[1]).longValue());
+            }
+        }
+        return categories.stream()
+                .map(c -> mapToResponse(c, countMap.getOrDefault(c.getSlug(), 0L)))
                 .collect(Collectors.toList());
     }
 
@@ -102,7 +111,7 @@ public class CategoryServiceImpl implements CategoryService {
 
         // Ownership verification: Admin can delete anything; regular users can only delete their own
         if (!isAdmin && (entity.getCreatedBy() == null || !entity.getCreatedBy().equalsIgnoreCase(username))) {
-            throw new BadRequestException("Access denied: You can only delete categories you created.");
+            throw new ForbiddenException("Access denied: You can only delete categories you created.");
         }
 
         // Clean up Claim-Check blobs from Backblaze B2 for all entries in this category
@@ -144,6 +153,10 @@ public class CategoryServiceImpl implements CategoryService {
 
     private CategoryResponse mapToResponse(CategoryEntity entity) {
         long count = entryRepository.countByCategory_Slug(entity.getSlug());
+        return mapToResponse(entity, count);
+    }
+
+    private CategoryResponse mapToResponse(CategoryEntity entity, long count) {
         return CategoryResponse.builder()
                 .id(entity.getId())
                 .name(entity.getName())

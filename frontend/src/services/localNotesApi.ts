@@ -2,11 +2,10 @@
 // ReCall by sunil4224 – Local Markdown Vault Service (Zero-DB / Local Disk)
 // ==============================================================================
 
-import axios from 'axios';
 import { LocalMarkdownNote, loadBundledNotes } from '../features/markdownVault/markdownParser';
-import { API_BASE_URL as ROOT_API_BASE } from './api';
+import { apiClient } from './api';
 
-const API_BASE_URL = `${ROOT_API_BASE}/local-notes`;
+const LOCAL_NOTES_PATH = '/local-notes';
 
 export interface CreateNotePayload {
   title: string;
@@ -33,7 +32,7 @@ export const localNotesApi = {
    */
   async getNotesData(): Promise<LocalNotesDataResponse> {
     try {
-      const res = await axios.get(API_BASE_URL, { timeout: 15000 });
+      const res = await apiClient.get(LOCAL_NOTES_PATH, { timeout: 15000 });
       if (res.data && Array.isArray(res.data.notes)) {
         const fetchedNotes = res.data.notes;
         const finalNotes = fetchedNotes.length > 0 ? fetchedNotes : loadBundledNotes();
@@ -65,7 +64,7 @@ export const localNotesApi = {
    * Save a note as a `.md` file in `frontend/src/content/notes/<category>/<slug>.md`
    */
   async createNote(payload: CreateNotePayload): Promise<LocalMarkdownNote> {
-    const res = await axios.post(API_BASE_URL, payload);
+    const res = await apiClient.post(LOCAL_NOTES_PATH, payload);
     return res.data;
   },
 
@@ -78,7 +77,7 @@ export const localNotesApi = {
     if (category) {
       formData.append('category', category);
     }
-    const res = await axios.post(`${API_BASE_URL}/upload`, formData, {
+    const res = await apiClient.post(`${LOCAL_NOTES_PATH}/upload`, formData, {
       headers: { 'Content-Type': 'multipart/form-data' },
     });
     return res.data;
@@ -88,7 +87,7 @@ export const localNotesApi = {
    * Delete a local `.md` file from the repo disk
    */
   async deleteNote(relativePath: string): Promise<void> {
-    await axios.delete(API_BASE_URL, {
+    await apiClient.delete(LOCAL_NOTES_PATH, {
       params: { path: relativePath },
     });
   },

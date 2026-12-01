@@ -9,6 +9,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.nio.charset.StandardCharsets;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * ClaimCheckStorageManager
@@ -18,7 +19,7 @@ import java.nio.charset.StandardCharsets;
  * 2. Compresses the payload via Java's GZIPOutputStream (70-85% size shrink).
  * 3. Uploads the .json.gz file to S3 Object Storage (Backblaze B2 / Tigris) or Local storage.
  * 4. Yields a lightweight reference (key + stats) to be stored in Neon PostgreSQL.
- * 5. On read, fetches and decompresses on-the-fly with GZIPInputStream.
+ * 5. On read, fetches and decompresses on-the-fly with GZIPInputStream with in-memory caching.
  */
 @Slf4j
 @Service
@@ -30,6 +31,23 @@ public class ClaimCheckStorageManager {
     private final S3CompatibleStorageService s3Service;
     private final ObjectMapper objectMapper = new ObjectMapper()
             .setSerializationInclusion(JsonInclude.Include.NON_NULL);
+
+    private static final int MAX_CACHE_SIZE = 500;
+    private static final long MISSING_KEY_TTL_MS = 5 * 60 * 1000L; // 5 minutes
+    private final ConcurrentHashMap<String, CachedPayload> entryCache = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, CachedBlog> blogCache = new ConcurrentHashMap<>();
+
+    private record CachedPayload(MemoryBlobPayload payload, long missingTimestampMs) {
+        boolean isMissingExpired() {
+            return missingTimestampMs > 0 && (System.currentTimeMillis() - missingTimestampMs > MISSING_KEY_TTL_MS);
+        }
+    }
+
+    private record CachedBlog(String content, long missingTimestampMs) {
+        boolean isMissingExpired() {
+            return missingTimestampMs > 0 && (System.currentTimeMillis() - missingTimestampMs > MISSING_KEY_TTL_MS);
+        }
+    }
 
     @Getter
     @Setter
@@ -95,8 +113,13 @@ public class ClaimCheckStorageManager {
             ObjectStorageService activeStorage = getActiveStorage();
             activeStorage.upload(key, compressedBytes, "application/gzip");
 
-            log.info("Claim-Check Stored [{}]: key='{}' | raw: {} bytes -> compressed: {} bytes ({.1f}% saved)",
-                    activeStorage.getStorageType(), key, rawSize, compressedSize, savings);
+            if (entryCache.size() >= MAX_CACHE_SIZE) {
+                entryCache.clear();
+            }
+            entryCache.put(key, new CachedPayload(payload, 0L));
+
+            log.info("Claim-Check Stored [{}]: key='{}' | raw: {} bytes -> compressed: {} bytes ({}% saved)",
+                    activeStorage.getStorageType(), key, rawSize, compressedSize, String.format("%.1f", savings));
 
             return new ClaimCheckResult(key, rawSize, compressedSize, savings);
         } catch (Exception e) {
@@ -126,8 +149,13 @@ public class ClaimCheckStorageManager {
             ObjectStorageService activeStorage = getActiveStorage();
             activeStorage.upload(customKey, compressedBytes, "application/gzip");
 
-            log.info("Claim-Check Stored Versioned [{}]: key='{}' | raw: {} -> compressed: {} ({.1f}% saved)",
-                    activeStorage.getStorageType(), customKey, rawSize, compressedSize, savings);
+            if (entryCache.size() >= MAX_CACHE_SIZE) {
+                entryCache.clear();
+            }
+            entryCache.put(customKey, new CachedPayload(payload, 0L));
+
+            log.info("Claim-Check Stored Versioned [{}]: key='{}' | raw: {} -> compressed: {} ({}% saved)",
+                    activeStorage.getStorageType(), customKey, rawSize, compressedSize, String.format("%.1f", savings));
 
             return new ClaimCheckResult(customKey, rawSize, compressedSize, savings);
         } catch (Exception e) {
@@ -137,43 +165,64 @@ public class ClaimCheckStorageManager {
     }
 
     /**
-     * Retrieves and decompresses content by storage key.
+     * Retrieves and decompresses content by storage key (with in-memory cache and single-hop lookup).
      */
     public MemoryBlobPayload fetchContent(String contentKey) {
         if (contentKey == null || contentKey.isBlank()) {
             return new MemoryBlobPayload("", "");
         }
 
-        try {
-            // Check active storage first
-            ObjectStorageService activeStorage = getActiveStorage();
-            byte[] compressedBytes;
+        CachedPayload cached = entryCache.get(contentKey);
+        if (cached != null && !cached.isMissingExpired()) {
+            return cached.payload();
+        }
 
-            if (activeStorage.exists(contentKey)) {
-                compressedBytes = activeStorage.download(contentKey);
-            } else if (localStorageService.exists(contentKey)) {
-                // Fallback to local
-                compressedBytes = localStorageService.download(contentKey);
-            } else if (s3Service.isReady() && s3Service.exists(contentKey)) {
-                // Fallback to S3
-                compressedBytes = s3Service.download(contentKey);
+        try {
+            ObjectStorageService activeStorage = getActiveStorage();
+            byte[] compressedBytes = new byte[0];
+
+            // Try local cache/disk first if active is local, or direct single-shot download without double headObject
+            if (activeStorage == localStorageService) {
+                if (localStorageService.exists(contentKey)) {
+                    compressedBytes = localStorageService.download(contentKey);
+                } else if (s3Service.isReady()) {
+                    compressedBytes = s3Service.download(contentKey);
+                }
             } else {
-                log.warn("Claim-Check blob not found in any storage for key: '{}'", contentKey);
-                return new MemoryBlobPayload("", "");
+                // Active is S3: download directly (handles 404 cleanly), fallback to local disk only if missing
+                if (localStorageService.exists(contentKey)) {
+                    compressedBytes = localStorageService.download(contentKey);
+                } else {
+                    compressedBytes = activeStorage.download(contentKey);
+                }
             }
 
-            if (compressedBytes.length == 0) {
-                return new MemoryBlobPayload("", "");
+            if (compressedBytes == null || compressedBytes.length == 0) {
+                log.debug("Claim-Check blob not found in any storage for key: '{}'", contentKey);
+                MemoryBlobPayload empty = new MemoryBlobPayload("", "");
+                if (entryCache.size() < MAX_CACHE_SIZE) {
+                    entryCache.put(contentKey, new CachedPayload(empty, System.currentTimeMillis()));
+                }
+                return empty;
             }
 
             // Decompress GZIP bytes
             byte[] decompressedBytes = GzipCompressionUtil.decompressBytes(compressedBytes);
             String json = new String(decompressedBytes, StandardCharsets.UTF_8);
 
-            return objectMapper.readValue(json, MemoryBlobPayload.class);
+            MemoryBlobPayload payload = objectMapper.readValue(json, MemoryBlobPayload.class);
+            if (entryCache.size() >= MAX_CACHE_SIZE) {
+                entryCache.clear();
+            }
+            entryCache.put(contentKey, new CachedPayload(payload, 0L));
+            return payload;
         } catch (Exception e) {
-            log.error("Failed to fetch or decompress Claim-Check blob for key='{}': {}", contentKey, e.getMessage(), e);
-            return new MemoryBlobPayload("", "");
+            log.warn("Failed to fetch or decompress Claim-Check blob for key='{}': {}", contentKey, e.getMessage());
+            MemoryBlobPayload empty = new MemoryBlobPayload("", "");
+            if (entryCache.size() < MAX_CACHE_SIZE) {
+                entryCache.put(contentKey, new CachedPayload(empty, System.currentTimeMillis()));
+            }
+            return empty;
         }
     }
 
@@ -193,8 +242,13 @@ public class ClaimCheckStorageManager {
             ObjectStorageService activeStorage = getActiveStorage();
             activeStorage.upload(customKey, compressedBytes, "application/gzip");
 
-            log.info("Blog Document Stored [{}]: key='{}' | raw: {} bytes -> compressed: {} bytes ({.1f}% saved)",
-                    activeStorage.getStorageType(), customKey, rawSize, compressedSize, savings);
+            if (blogCache.size() >= MAX_CACHE_SIZE) {
+                blogCache.clear();
+            }
+            blogCache.put(customKey, new CachedBlog(raw, 0L));
+
+            log.info("Blog Document Stored [{}]: key='{}' | raw: {} bytes -> compressed: {} bytes ({}% saved)",
+                    activeStorage.getStorageType(), customKey, rawSize, compressedSize, String.format("%.1f", savings));
 
             return new ClaimCheckResult(customKey, rawSize, compressedSize, savings);
         } catch (Exception e) {
@@ -211,34 +265,61 @@ public class ClaimCheckStorageManager {
             return "[]";
         }
 
+        CachedBlog cached = blogCache.get(contentKey);
+        if (cached != null && !cached.isMissingExpired()) {
+            return cached.content();
+        }
+
         try {
             ObjectStorageService activeStorage = getActiveStorage();
-            byte[] compressedBytes;
+            byte[] compressedBytes = new byte[0];
 
-            if (activeStorage.exists(contentKey)) {
-                compressedBytes = activeStorage.download(contentKey);
-            } else if (localStorageService.exists(contentKey)) {
-                compressedBytes = localStorageService.download(contentKey);
-            } else if (s3Service.isReady() && s3Service.exists(contentKey)) {
-                compressedBytes = s3Service.download(contentKey);
+            if (activeStorage == localStorageService) {
+                if (localStorageService.exists(contentKey)) {
+                    compressedBytes = localStorageService.download(contentKey);
+                } else if (s3Service.isReady()) {
+                    compressedBytes = s3Service.download(contentKey);
+                }
             } else {
-                log.warn("Blog storage key not found in active or fallback stores: '{}'", contentKey);
+                if (localStorageService.exists(contentKey)) {
+                    compressedBytes = localStorageService.download(contentKey);
+                } else {
+                    compressedBytes = activeStorage.download(contentKey);
+                }
+            }
+
+            if (compressedBytes == null || compressedBytes.length == 0) {
+                log.debug("Blog storage key not found in active or fallback stores: '{}'", contentKey);
+                if (blogCache.size() < MAX_CACHE_SIZE) {
+                    blogCache.put(contentKey, new CachedBlog("[]", System.currentTimeMillis()));
+                }
                 return "[]";
             }
 
             byte[] rawBytes = GzipCompressionUtil.decompressBytes(compressedBytes);
-            return new String(rawBytes, StandardCharsets.UTF_8);
+            String result = new String(rawBytes, StandardCharsets.UTF_8);
+            if (blogCache.size() >= MAX_CACHE_SIZE) {
+                blogCache.clear();
+            }
+            blogCache.put(contentKey, new CachedBlog(result, 0L));
+            return result;
         } catch (Exception e) {
-            log.error("Failed to retrieve/decompress blog blob for key '{}': {}", contentKey, e.getMessage(), e);
+            log.warn("Failed to retrieve/decompress blog blob for key '{}': {}", contentKey, e.getMessage());
+            if (blogCache.size() < MAX_CACHE_SIZE) {
+                blogCache.put(contentKey, new CachedBlog("[]", System.currentTimeMillis()));
+            }
             return "[]";
         }
     }
 
     /**
-     * Deletes a Claim-Check blob from object storage.
+     * Deletes a Claim-Check blob from object storage and evicts cache.
      */
     public void deleteContent(String contentKey) {
         if (contentKey == null || contentKey.isBlank()) return;
+
+        entryCache.remove(contentKey);
+        blogCache.remove(contentKey);
 
         try {
             getActiveStorage().delete(contentKey);

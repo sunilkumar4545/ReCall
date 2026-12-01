@@ -238,7 +238,7 @@ public class BlogDocumentServiceImpl implements BlogDocumentService {
     private void verifyOwnershipOrAdmin(BlogDocumentEntity entity, String username, boolean isAdmin) {
         if (isAdmin) return;
         if (username == null || username.isBlank() || "Guest".equalsIgnoreCase(username) || "anonymousUser".equalsIgnoreCase(username)) {
-            return;
+            throw new ForbiddenException("Authentication required to modify this document.");
         }
         if (entity.getAuthor() == null || entity.getAuthor().isBlank() || "Guest".equalsIgnoreCase(entity.getAuthor()) || "Anonymous".equalsIgnoreCase(entity.getAuthor())) {
             return;
@@ -248,8 +248,7 @@ public class BlogDocumentServiceImpl implements BlogDocumentService {
         if (u.equalsIgnoreCase(a)) {
             return;
         }
-        log.warn("Author mismatch for blog id={}: current user='{}', document author='{}'. Allowing edit in local workspace.",
-                entity.getId(), username, entity.getAuthor());
+        throw new ForbiddenException("You do not have permission to modify or delete another author's document.");
     }
 
     private String generateSlug(String title) {

@@ -17,6 +17,7 @@ import {
   Leaf,
 } from 'lucide-react';
 import { api } from '@/services/api';
+import { authApi, AuthUser } from '@/services/authApi';
 import { JobNotification, JobStats } from '@/types';
 import { JobDetailModal } from '@/components/common/JobDetailModal';
 import { toast } from '@/components/common/Toast';
@@ -34,10 +35,16 @@ const FILTER_TAGS = [
 ];
 
 interface JobRadarWorkspaceProps {
+  currentUser?: AuthUser | null;
+  onRequireLogin?: () => void;
   onBack: () => void;
 }
 
-export const JobRadarWorkspace: React.FC<JobRadarWorkspaceProps> = ({ onBack }) => {
+export const JobRadarWorkspace: React.FC<JobRadarWorkspaceProps> = ({
+  currentUser,
+  onRequireLogin,
+  onBack,
+}) => {
   const [jobs, setJobs] = useState<JobNotification[]>([]);
   const [stats, setStats] = useState<JobStats>({
     totalJobs: 0,
@@ -85,6 +92,11 @@ export const JobRadarWorkspace: React.FC<JobRadarWorkspaceProps> = ({ onBack }) 
   }, [committedQuery, activeFilter]);
 
   const toggleStreamStatus = async () => {
+    if (!authApi.isAuthenticated() && !currentUser) {
+      toast.warning('Authentication Required', 'Please log in to toggle live job ingestion.');
+      if (onRequireLogin) onRequireLogin();
+      return;
+    }
     if (toggling) return;
     setToggling(true);
     try {
@@ -94,7 +106,7 @@ export const JobRadarWorkspace: React.FC<JobRadarWorkspaceProps> = ({ onBack }) 
       toast.info(res.enabled ? 'Live Stream Active' : 'Stream Paused', res.enabled ? 'Job radar streaming enabled.' : 'Stream paused to conserve bandwidth.');
     } catch (err: any) {
       console.error('Failed to toggle stream status:', err);
-      toast.error('Stream Toggle Failed', err?.message || 'Could not update stream state.');
+      toast.error('Stream Toggle Failed', err?.response?.data?.message || err?.message || 'Could not update stream state.');
     } finally {
       setToggling(false);
     }
@@ -135,6 +147,11 @@ export const JobRadarWorkspace: React.FC<JobRadarWorkspaceProps> = ({ onBack }) 
 
   const handleDeleteJob = async (id: number, e: React.MouseEvent) => {
     e.stopPropagation();
+    if (!authApi.isAuthenticated() && !currentUser) {
+      toast.warning('Authentication Required', 'Please log in to delete jobs.');
+      if (onRequireLogin) onRequireLogin();
+      return;
+    }
     try {
       await api.deleteJob(id);
       setJobs((prev) => prev.filter((j) => j.id !== id));
@@ -145,7 +162,7 @@ export const JobRadarWorkspace: React.FC<JobRadarWorkspaceProps> = ({ onBack }) 
       toast.delete('Job Removed', 'Job listing removed from radar.');
     } catch (err: any) {
       console.error('Failed to delete job:', err);
-      toast.error('Deletion Failed', err?.message || 'Could not delete job.');
+      toast.error('Deletion Failed', err?.response?.data?.message || err?.message || 'Could not delete job.');
     }
   };
 

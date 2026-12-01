@@ -88,8 +88,12 @@ public class CategoryController {
     }
 
     private boolean checkIsAdmin(Authentication authentication) {
-        if (authentication == null || authentication.getAuthorities() == null) return true;
+        if (authentication == null || !authentication.isAuthenticated()
+                || "anonymousUser".equalsIgnoreCase(authentication.getName())
+                || authentication.getAuthorities() == null) {
+            return false;
+        }
         return authentication.getAuthorities().stream()
-                .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
+                .anyMatch(a -> "ROLE_ADMIN".equalsIgnoreCase(a.getAuthority()));
     }
 }

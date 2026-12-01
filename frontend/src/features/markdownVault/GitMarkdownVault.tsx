@@ -19,6 +19,7 @@ import {
   GitBranch,
 } from 'lucide-react';
 import { localNotesApi, CreateNotePayload } from '@/services/localNotesApi';
+import { authApi, AuthUser } from '@/services/authApi';
 import { LocalMarkdownNote } from './markdownParser';
 import { NewLocalMarkdownModal } from './NewLocalMarkdownModal';
 import { UploadMarkdownModal } from './UploadMarkdownModal';
@@ -30,14 +31,21 @@ import { ThemeToggle } from '@/components/common/ThemeToggle';
 import { toast } from '@/components/common/Toast';
 
 interface GitMarkdownVaultProps {
+  currentUser?: AuthUser | null;
+  onRequireLogin?: () => void;
   onBack: () => void;
   initialNoteId?: string;
 }
 
 export const GitMarkdownVault: React.FC<GitMarkdownVaultProps> = ({
+  currentUser: propUser,
+  onRequireLogin,
   onBack,
   initialNoteId,
 }) => {
+  const activeUser = propUser !== undefined ? propUser : authApi.getStoredUser();
+  const isLoggedIn = Boolean(activeUser && authApi.isAuthenticated());
+  const isAdmin = Boolean(isLoggedIn && activeUser?.role === 'ROLE_ADMIN');
   const [notes, setNotes] = useState<LocalMarkdownNote[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [activeCategory, setActiveCategory] = useState<string>('all');
@@ -85,8 +93,17 @@ export const GitMarkdownVault: React.FC<GitMarkdownVaultProps> = ({
     setTimeout(() => setNotification(null), 3500);
   };
 
-  // Create new .md file
+  // Create new .md file (Admin GitOps only)
   const handleCreateNote = async (payload: CreateNotePayload) => {
+    if (!isLoggedIn) {
+      toast.warning('Authentication Required', 'Please log in as Admin to create vault notes.');
+      if (onRequireLogin) onRequireLogin();
+      return;
+    }
+    if (!isAdmin) {
+      toast.error('Admin Permission Required', 'Only System Administrators can commit to the Git Vault.');
+      return;
+    }
     try {
       const created = await localNotesApi.createNote(payload);
       showNotice(`Successfully created ${payload.title} in src/content/notes/${payload.category}/`);
@@ -96,13 +113,22 @@ export const GitMarkdownVault: React.FC<GitMarkdownVaultProps> = ({
         setActiveNoteId(created.id);
       }
     } catch (err: any) {
-      toast.error('Creation Failed', err?.message || 'Could not save markdown note.');
+      toast.error('Creation Failed', err?.response?.data?.message || err?.message || 'Could not save markdown note.');
       throw err;
     }
   };
 
   // Upload existing .md file
   const handleUploadFile = async (file: File, category?: string) => {
+    if (!isLoggedIn) {
+      toast.warning('Authentication Required', 'Please log in as Admin to upload vault files.');
+      if (onRequireLogin) onRequireLogin();
+      return;
+    }
+    if (!isAdmin) {
+      toast.error('Admin Permission Required', 'Only System Administrators can upload to the Git Vault.');
+      return;
+    }
     try {
       const created = await localNotesApi.uploadFile(file, category);
       showNotice(`Uploaded ${file.name} to local repository vault!`);
@@ -112,7 +138,7 @@ export const GitMarkdownVault: React.FC<GitMarkdownVaultProps> = ({
         setActiveNoteId(created.id);
       }
     } catch (err: any) {
-      toast.error('Upload Failed', err?.message || 'Could not upload markdown file.');
+      toast.error('Upload Failed', err?.response?.data?.message || err?.message || 'Could not upload markdown file.');
       throw err;
     }
   };
@@ -120,6 +146,16 @@ export const GitMarkdownVault: React.FC<GitMarkdownVaultProps> = ({
   // Delete .md file
   const handleConfirmDelete = async () => {
     if (!noteToDelete) return;
+    if (!isLoggedIn) {
+      toast.warning('Authentication Required', 'Please log in as Admin to delete vault notes.');
+      if (onRequireLogin) onRequireLogin();
+      return;
+    }
+    if (!isAdmin) {
+      toast.error('Admin Permission Required', 'Only System Administrators can delete from the Git Vault.');
+      setNoteToDelete(null);
+      return;
+    }
     try {
       await localNotesApi.deleteNote(noteToDelete.relativePath);
       showNotice(`Deleted ${noteToDelete.filename} from disk`);
@@ -130,7 +166,7 @@ export const GitMarkdownVault: React.FC<GitMarkdownVaultProps> = ({
       setNoteToDelete(null);
       await loadNotes();
     } catch (err: any) {
-      const msg = err.response?.data?.error || err.message || 'Failed to delete note.';
+      const msg = err.response?.data?.message || err.response?.data?.error || err.message || 'Failed to delete note.';
       showNotice('Failed to delete note from disk: ' + msg, 'error');
       toast.error('Deletion Failed', msg);
     }
@@ -265,14 +301,16 @@ export const GitMarkdownVault: React.FC<GitMarkdownVaultProps> = ({
               <span>Raw Source</span>
             </button>
 
-            <button
-              onClick={() => setNoteToDelete(activeNote)}
-              className="tech-pill hover:bg-red-50 hover:border-red-600 hover:text-red-600 flex items-center gap-1 text-ink-quiet"
-              title="Delete this file"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-              <span>Delete</span>
-            </button>
+            {isAdmin && (
+              <button
+                onClick={() => setNoteToDelete(activeNote)}
+                className="tech-pill hover:bg-red-50 hover:border-red-600 hover:text-red-600 flex items-center gap-1 text-ink-quiet"
+                title="Delete this file"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Delete</span>
+              </button>
+            )}
 
             <button
               onClick={onBack}
@@ -502,7 +540,18 @@ export const GitMarkdownVault: React.FC<GitMarkdownVaultProps> = ({
             <ThemeToggle />
 
             <button
-              onClick={() => setIsNewModalOpen(true)}
+              onClick={() => {
+                if (!isLoggedIn) {
+                  toast.warning('Authentication Required', 'Please log in as Admin to create notes.');
+                  if (onRequireLogin) onRequireLogin();
+                  return;
+                }
+                if (!isAdmin) {
+                  toast.error('Admin Only', 'Only System Administrators can commit to Git Vault.');
+                  return;
+                }
+                setIsNewModalOpen(true);
+              }}
               className="bg-ink text-ground hover:bg-neutral-800 px-4 py-2 font-bold border border-ink flex items-center gap-1.5 shadow-brutalist transition-transform active:translate-y-0.5"
             >
               <Plus className="w-4 h-4" />
@@ -510,7 +559,18 @@ export const GitMarkdownVault: React.FC<GitMarkdownVaultProps> = ({
             </button>
 
             <button
-              onClick={() => setIsUploadModalOpen(true)}
+              onClick={() => {
+                if (!isLoggedIn) {
+                  toast.warning('Authentication Required', 'Please log in as Admin to upload files.');
+                  if (onRequireLogin) onRequireLogin();
+                  return;
+                }
+                if (!isAdmin) {
+                  toast.error('Admin Only', 'Only System Administrators can upload to Git Vault.');
+                  return;
+                }
+                setIsUploadModalOpen(true);
+              }}
               className="tech-pill hover:bg-ink hover:text-ground px-3.5 py-2 flex items-center gap-1.5 font-semibold"
             >
               <Upload className="w-3.5 h-3.5" />
